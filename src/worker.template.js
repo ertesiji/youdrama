@@ -11,6 +11,14 @@ const randomToken = (n) => { const bytes = new Uint8Array(n || 32); crypto.getRa
 const sha256 = async value => b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 const safeText = (v, max) => String(v == null ? '' : v).replace(/[<>"']/g, '').replace(new RegExp(String.fromCharCode(96), 'g'), '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max || 500);
 const COOKIE = '__Host-youdrama_session';
+const DEMO_DEFAULT = {enabled:true,channels:[],maxVideos:1000};
+async function readSetting(env,key,fallback){const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();if(!row)return fallback;try{return JSON.parse(row.value);}catch(_){return fallback;}}
+async function readDemoCatalog(env){const cfg=await readSetting(env,'demoCatalogConfig',DEMO_DEFAULT);if(!cfg.enabled)return [];const saved=await readSetting(env,'demoCatalog',{items:[]});return Array.isArray(saved.items)?saved.items:[];}
+function parseChannelInput(input){const raw=String(input||'').trim();if(/^UC[A-Za-z0-9_-]{22}$/.test(raw))return {type:'id',value:raw};const channel=raw.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})/i);if(channel)return {type:'id',value:channel[1]};const handle=raw.match(/youtube\.com\/@([^/?#]+)/i);if(handle)return {type:'forHandle',value:handle[1]};if(raw.startsWith('@'))return {type:'forHandle',value:raw.slice(1)};const user=raw.match(/youtube\.com\/user\/([^/?#]+)/i);if(user)return {type:'forUsername',value:user[1]};throw new Error('Masukkan URL channel YouTube, @handle, atau Channel ID UC...');}
+function parseYouTubeVideoId(input){const raw=String(input||'').trim();if(/^[A-Za-z0-9_-]{11}$/.test(raw))return raw;try{const u=new URL(raw);if(['youtu.be','www.youtu.be'].includes(u.hostname))return u.pathname.split('/').filter(Boolean)[0]||'';if(['youtube.com','www.youtube.com','m.youtube.com','youtube-nocookie.com','www.youtube-nocookie.com'].includes(u.hostname)){if(u.searchParams.get('v'))return u.searchParams.get('v');const m=u.pathname.match(/\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/);return m?m[1]:'';}}catch(_){}return '';}
+async function syncDemoCatalog(env,channels,maxVideos){if(!env.YOUTUBE_API_KEY)throw new Error('YOUTUBE_API_KEY belum dikonfigurasi di Cloudflare Worker Secrets.');const items=[],seen=new Set(),limit=Math.max(1,Math.min(1000,Number(maxVideos)||1000));for(const raw of channels.slice(0,10)){const channelLimit=Math.ceil(limit/Math.min(channels.length,10));let fetchedForChannel=0;const parsed=parseChannelInput(raw);const cu=new URL('https://www.googleapis.com/youtube/v3/channels');cu.search=new URLSearchParams({part:'contentDetails,snippet',[parsed.type]:parsed.value,key:env.YOUTUBE_API_KEY}).toString();const cr=await fetch(cu),cd=await cr.json();if(!cr.ok||cd.error)throw new Error(cd.error?.message||'Gagal membaca channel YouTube.');const ch=cd.items?.[0];if(!ch)continue;const playlist=ch.contentDetails?.relatedPlaylists?.uploads;if(!playlist)continue;let pageToken='';let pages=0;while(items.length<limit&&fetchedForChannel<channelLimit&&pages<20){const pu=new URL('https://www.googleapis.com/youtube/v3/playlistItems');const params={part:'snippet',maxResults:'50',playlistId:playlist,key:env.YOUTUBE_API_KEY};if(pageToken)params.pageToken=pageToken;pu.search=new URLSearchParams(params).toString();const pr=await fetch(pu),pd=await pr.json();if(!pr.ok||pd.error)throw new Error(pd.error?.message||'Gagal membaca daftar video channel.');for(const entry of pd.items||[]){const s=entry.snippet||{},vid=s.resourceId?.videoId,title=s.title||'';if(!vid||seen.has(vid)||/^(deleted|private) video$/i.test(title))continue;seen.add(vid);items.push({id:vid,videoId:vid,title:safeText(title,180),description:safeText(s.description,500),thumbnail:s.thumbnails?.high?.url||s.thumbnails?.medium?.url||'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',channelTitle:s.channelTitle||ch.snippet?.title||'YouTube',category:'Drama China',source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+vid});fetchedForChannel++;if(items.length>=limit||fetchedForChannel>=channelLimit)break;}pageToken=pd.nextPageToken||'';pages++;if(!pageToken)break;}}
+const ids=items.map(x=>x.videoId),allowed=new Set();for(let i=0;i<ids.length;i+=50){const vu=new URL('https://www.googleapis.com/youtube/v3/videos');vu.search=new URLSearchParams({part:'status',id:ids.slice(i,i+50).join(','),key:env.YOUTUBE_API_KEY}).toString();const vr=await fetch(vu),vd=await vr.json();if(!vr.ok||vd.error)throw new Error(vd.error?.message||'Gagal memeriksa status embed video.');for(const v of vd.items||[])if(v.status?.embeddable===true&&v.status?.privacyStatus==='public')allowed.add(v.id);}
+const playable=items.filter(x=>allowed.has(x.videoId));await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('demoCatalog',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify({items:playable,channels,updatedAt:new Date().toISOString()})).run();await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('demoCatalogConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify({enabled:true,channels,maxVideos:limit})).run();return playable;}
 const setCookie = token => COOKIE + '=' + (token || '') + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + (token ? '604800' : '0');
 const getCookie = request => (request.headers.get('Cookie') || '').split(';').map(v => v.trim()).find(v => v.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1) || '';
 const sameOrigin = request => { const origin = request.headers.get('Origin'); return !origin || origin === new URL(request.url).origin; };
@@ -94,18 +102,21 @@ async function api(request, env, url) {
     const rows=await env.DB.prepare("SELECT id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds FROM episodes WHERE drama_id=? AND status='published' AND rights_status='verified' ORDER BY episode_number").bind(id).all();
     return json({items:rows.results});
   }
+  if(path==='/api/demo-catalog' && method==='GET') {
+    const items=await readDemoCatalog(env);return json({items,source:'demo',enabled:items.length>0},200,{'Cache-Control':'public, max-age=30'});
+  }
   if(path==='/api/discover' && method==='GET') {
     const q=safeText(url.searchParams.get('q'),120)||'Drama China Sub Indo';
-    const sources=(url.searchParams.get('sources')||'youtube,dailymotion,archive,tmdb').split(',').filter(x=>['youtube','dailymotion','archive','tmdb'].includes(x));
+    const sources=(url.searchParams.get('sources')||'youtube,dailymotion,archive').split(',').filter(x=>['youtube','dailymotion','archive'].includes(x));
     const tasks=[];
-    if(sources.includes('youtube')&&env.YOUTUBE_API_KEY) tasks.push((async()=>{const u=new URL('https://www.googleapis.com/youtube/v3/search');u.search=new URLSearchParams({part:'snippet',maxResults:'50',q,type:'video',videoEmbeddable:'true',safeSearch:'moderate',key:env.YOUTUBE_API_KEY}).toString();const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error(d.error?.message||'YouTube API error');return(d.items||[]).filter(x=>x.id?.videoId).map(x=>({id:'yt_'+x.id.videoId,videoId:x.id.videoId,title:safeText(x.snippet?.title,180),description:safeText(x.snippet?.description,400),thumbnail:x.snippet?.thumbnails?.high?.url||x.snippet?.thumbnails?.medium?.url||'',provider:'YouTube',source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+x.id.videoId,category:'Drama China'}));})());
-    if(sources.includes('dailymotion')) tasks.push((async()=>{const u=new URL('https://api.dailymotion.com/videos');u.search=new URLSearchParams({search:q,limit:'30',fields:'id,title,description,thumbnail_720_url,url,duration'});const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error('Dailymotion API error');return(d.list||[]).map(x=>({id:'dm_'+x.id,videoId:x.id,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:x.thumbnail_720_url||'',provider:'Dailymotion',source_type:'external',source_url:'https://www.dailymotion.com/video/'+x.id,category:'Drama & FTV'}));})());
-    if(sources.includes('archive')) tasks.push((async()=>{const u=new URL('https://archive.org/advancedsearch.php');u.search=new URLSearchParams({q:'('+q.replace(/[+]/g,' ') +') AND mediatype:(movies)',fl:'identifier,title,description',rows:'30',page:'1',output:'json'});const r=await fetch(u),d=await r.json();return(d.response?.docs||[]).map(x=>({id:'ia_'+x.identifier,videoId:x.identifier,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:'https://archive.org/services/img/'+encodeURIComponent(x.identifier),provider:'Internet Archive',source_type:'external',source_url:'https://archive.org/details/'+encodeURIComponent(x.identifier),category:'Film & FTV'}));})());
-    if(sources.includes('tmdb')&&env.TMDB_API_KEY) tasks.push((async()=>{const u=new URL('https://api.themoviedb.org/3/search/multi');u.search=new URLSearchParams({query:q,language:'id-ID',page:'1',api_key:env.TMDB_API_KEY});const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error(d.status_message||'TMDB API error');return(d.results||[]).filter(x=>['movie','tv'].includes(x.media_type)).map(x=>({id:'tmdb_'+x.id,videoId:String(x.id),title:safeText(x.title||x.name,180),description:safeText(x.overview,400),thumbnail:x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'',provider:'TMDB (metadata)',source_type:'metadata',source_url:'',category:x.media_type==='tv'?'Serial TV':'Film',year:(x.release_date||x.first_air_date||'').slice(0,4)}));})());
-    const settled=await Promise.allSettled(tasks), items=[], errors=[];
-    for(const result of settled){if(result.status==='fulfilled')items.push(...result.value);else errors.push(String(result.reason?.message||'Provider gagal'));}
+    if(sources.includes('youtube'))tasks.push((async()=>{if(!env.YOUTUBE_API_KEY)throw new Error('YOUTUBE_API_KEY belum dikonfigurasi');const u=new URL('https://www.googleapis.com/youtube/v3/search');u.search=new URLSearchParams({part:'snippet',maxResults:'50',q,type:'video',videoEmbeddable:'true',safeSearch:'moderate',key:env.YOUTUBE_API_KEY}).toString();const r=await fetch(u),d=await r.json();if(!r.ok||d.error)throw new Error(d.error?.message||'YouTube API error');return(d.items||[]).filter(x=>x.id?.videoId).map(x=>({id:x.id.videoId,videoId:x.id.videoId,title:safeText(x.snippet?.title,180),description:safeText(x.snippet?.description,400),thumbnail:x.snippet?.thumbnails?.high?.url||x.snippet?.thumbnails?.medium?.url||'',provider:'YouTube',source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+x.id.videoId,category:'Drama China'}));})());
+    if(sources.includes('dailymotion'))tasks.push((async()=>{const u=new URL('https://api.dailymotion.com/videos');u.search=new URLSearchParams({search:q,limit:'30',fields:'id,title,description,thumbnail_720_url,url,duration'});const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error('Dailymotion API error');return(d.list||[]).map(x=>({id:'dm_'+x.id,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:x.thumbnail_720_url||'',provider:'Dailymotion',source_type:'external',source_url:'https://www.dailymotion.com/video/'+x.id,category:'Drama & FTV'}));})());
+    if(sources.includes('archive'))tasks.push((async()=>{const u=new URL('https://archive.org/advancedsearch.php');u.search=new URLSearchParams({q:'('+q.replace(/[+]/g,' ')+') AND mediatype:(movies)',fl:'identifier,title,description',rows:'30',page:'1',output:'json'});const r=await fetch(u),d=await r.json();return(d.response?.docs||[]).map(x=>({id:'ia_'+x.identifier,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:'https://archive.org/services/img/'+encodeURIComponent(x.identifier),provider:'Internet Archive',source_type:'external',source_url:'https://archive.org/details/'+encodeURIComponent(x.identifier),category:'Film & FTV'}));})());
+    const settled=await Promise.allSettled(tasks),items=[],errors=[];for(const result of settled){if(result.status==='fulfilled')items.push(...result.value);else errors.push(String(result.reason?.message||'Provider gagal'));}
     const unique=Array.from(new Map(items.filter(x=>x.title).map(x=>[x.id,x])).values());
-    return json({items:unique,providers:sources,errors,meta:{count:unique.length,limitPerProvider:50}},200,{'Cache-Control':'private, max-age=60'});
+    const youtubeUnavailable=errors.some(error=>/youtube|quota|YOUTUBE_API_KEY/i.test(error));
+    if(unique.length&&!youtubeUnavailable)return json({items:unique,providers:sources,errors,meta:{count:unique.length}},200,{'Cache-Control':'private, max-age=60'});
+    const demo=await readDemoCatalog(env);return json({items:demo,providers:sources,errors,fallback:true,meta:{count:demo.length}},200,{'Cache-Control':'private, max-age=30'});
   }
   if(path==='/api/youtube/search' && method==='GET') {
     if(!env.YOUTUBE_API_KEY) return json({error:'YouTube API belum dikonfigurasi. Tambahkan YOUTUBE_API_KEY pada Worker Secrets.'},503);
@@ -124,8 +135,9 @@ async function api(request, env, url) {
     if(path==='/api/admin/dramas' && method==='POST') {
       const body=await bodyJson(request), title=safeText(body.title,160), category=safeText(body.category,80);
       const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
-      const sourceId=safeText(body.source_video_id,80), sourceUrl=String(body.source_url||'').trim();
+      let sourceId=safeText(body.source_video_id,80);const sourceUrl=String(body.source_url||'').trim();
       if(!title||!category||!sourceUrl) return json({error:'Judul, kategori, dan URL sumber wajib diisi.'},400);
+      if(sourceType==='youtube'){sourceId=parseYouTubeVideoId(sourceId||sourceUrl);if(!/^[A-Za-z0-9_-]{11}$/.test(sourceId))return json({error:'ID/URL video YouTube tidak valid.'},400);}
       let parsed; try{parsed=new URL(sourceUrl);}catch{return json({error:'URL sumber tidak valid.'},400);}
       const allowed=sourceType==='youtube'?['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']:['youtube.com','www.youtube.com','youtu.be','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum masuk daftar embed yang diizinkan.'},400);
@@ -158,13 +170,15 @@ async function api(request, env, url) {
       if(!drama) return json({error:'Drama tidak ditemukan.'},404);
       const number=Math.max(1,Math.floor(Number(body.episode_number)||0)), title=safeText(body.title,160), sourceUrl=String(body.source_url||'').trim();
       const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
+      const sourceVideoId=sourceType==='youtube'?parseYouTubeVideoId(body.source_video_id||sourceUrl):safeText(body.source_video_id,100);
+      if(sourceType==='youtube'&&!/^[A-Za-z0-9_-]{11}$/.test(sourceVideoId))return json({error:'ID/URL video YouTube tidak valid.'},400);
       if(!number||!title||!sourceUrl) return json({error:'Nomor episode, judul, dan URL sumber wajib diisi.'},400);
       let parsed; try { parsed=new URL(sourceUrl); } catch(e) { return json({error:'URL sumber tidak valid.'},400); }
       const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum diizinkan.'},400);
       const rights=body.rights_status==='verified'?'verified':'pending';
       const status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
-      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,safeText(body.source_video_id,100),Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
+      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,sourceVideoId,Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
       await audit(env,admin,'episode.create','episode',id);
       return json({ok:true,id,status,rights_status:rights},201);
     }
@@ -185,16 +199,26 @@ async function api(request, env, url) {
       return json({ok:true});
     }
     if(path==='/api/admin/settings/catalog' && method==='GET') {
-      const row=await env.DB.prepare("SELECT value FROM settings WHERE key='catalogConfig'").first();
-      return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube','dailymotion','archive','tmdb'],layout:'grid',target:1000}});
+      const storedCatalogConfig=await readSetting(env,'catalogConfig',{keywords:['Drama China Sub Indo','Drama China pendek full episode'],sources:['youtube','dailymotion','archive'],layout:'grid',target:1000});
+      const catalogConfig=Object.assign({},storedCatalogConfig,{sources:(storedCatalogConfig.sources||[]).filter(x=>['youtube','dailymotion','archive'].includes(x))});
+      const demoCatalogConfig=await readSetting(env,'demoCatalogConfig',DEMO_DEFAULT);const demo=await readSetting(env,'demoCatalog',{items:[]});
+      return json({catalogConfig,demoCatalogConfig,demoCatalogCount:Array.isArray(demo.items)?demo.items.length:0});
     }
     if(path==='/api/admin/settings/catalog' && method==='PUT') {
-      const body=await bodyJson(request), c=body.catalogConfig||{};
+      const body=await bodyJson(request),c=body.catalogConfig||{},d=body.demoCatalogConfig||{};
       const keywords=Array.isArray(c.keywords)?c.keywords.map(x=>safeText(x,120)).filter(Boolean).slice(0,30):[];
-      const sources=Array.isArray(c.sources)?c.sources.filter(x=>['youtube','dailymotion','archive','tmdb'].includes(x)):['youtube','dailymotion','archive'];
+      const sources=Array.isArray(c.sources)?c.sources.filter(x=>['youtube','dailymotion','archive'].includes(x)):['youtube','dailymotion','archive'];
       const config={keywords:Array.from(new Set(keywords)),sources:Array.from(new Set(sources)),layout:['grid','carousel','list','slider','editorial'].includes(c.layout)?c.layout:'grid',target:Math.max(100,Math.min(1000,Number(c.target)||1000))};
+      const demoConfig={enabled:d.enabled!==false,channels:Array.isArray(d.channels)?d.channels.map(x=>safeText(x,250)).filter(Boolean).slice(0,10):[],maxVideos:Math.max(1,Math.min(1000,Number(d.maxVideos)||1000))};
       await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('catalogConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(config)).run();
-      await audit(env,admin,'settings.catalog.update','settings','catalogConfig');return json({ok:true,catalogConfig:config});
+      await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('demoCatalogConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(demoConfig)).run();
+      await audit(env,admin,'settings.catalog.update','settings','catalogConfig');return json({ok:true,catalogConfig:config,demoCatalogConfig:demoConfig});
+    }
+    if(path==='/api/admin/catalog/sync-demo' && method==='POST') {
+      const body=await bodyJson(request),channels=Array.isArray(body.channels)?body.channels.map(x=>safeText(x,250)).filter(Boolean).slice(0,10):[];
+      if(!channels.length)return json({error:'Masukkan URL atau @handle channel YouTube.'},400);
+      try{const items=await syncDemoCatalog(env,channels,body.maxVideos);await audit(env,admin,'catalog.demo.sync','settings','demoCatalog');return json({ok:true,count:items.length,items:items.slice(0,5)});}
+      catch(error){return json({error:error.message||'Sinkronisasi katalog demo gagal.'},502);}
     }
     if(path==='/api/admin/settings' && method==='GET') {
       const row=await env.DB.prepare("SELECT value FROM settings WHERE key='adConfig'").first();

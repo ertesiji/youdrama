@@ -92,6 +92,7 @@
   }
   window.renderBerandaGrid = renderHomeSections;
   const categories = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
+  function youtubeEmbedUrl(rawId){const id=extractYouTubeId(String(rawId||''));return 'https://www.youtube.com/embed/'+encodeURIComponent(id)+'?autoplay=1&mute=1&playsinline=1&rel=0&controls=1&enablejsapi=1&origin='+encodeURIComponent(window.location.origin);}
   try { localStorage.removeItem('yt_cdrama_api_key'); localStorage.removeItem('yt_cdrama_ads'); } catch (_) {}
   if (typeof state !== 'undefined') { state.apiKey = ''; if (state.adConfig) state.adConfig.customCode = ''; }
 
@@ -116,24 +117,31 @@
     const query = customQuery || (document.getElementById('search-input') && document.getElementById('search-input').value) || state.searchQuery || 'Drama China pendek';
     const loading = document.getElementById('loading-grid'); if (loading) loading.classList.remove('hidden');
     try {
-      let cfg={sources:['youtube','dailymotion','archive','tmdb']};
+      let cfg={sources:['youtube','dailymotion','archive']};
       try { const saved=await api('/api/catalog-config'); cfg=saved.catalogConfig||cfg; } catch(_){}
       const result=await api('/api/discover?q='+encodeURIComponent(query)+'&sources='+encodeURIComponent((cfg.sources||[]).join(',')));
-      const items=(result.items||[]).map(function(item,index){return {id:clean(item.id),title:clean(item.title),category:clean(item.category||categories[index%categories.length]),episodes:item.provider||'Sumber eksternal',views:item.year||'Hasil pencarian',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:item.source_type,source_url:item.source_url,source_video_id:item.source_type==='youtube'?item.videoId:''};});
+      let items=(result.items||[]).map(function(item,index){const vid=item.source_type==='youtube'?(item.videoId||item.source_video_id||item.id):item.id;return {id:clean(vid),title:clean(item.title),category:clean(item.category||categories[index%categories.length]),episodes:item.provider||item.channelTitle||'Sumber eksternal',views:item.year||'Hasil pencarian',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:item.source_type||'youtube',source_url:item.source_url||('https://www.youtube.com/watch?v='+encodeURIComponent(vid)),source_video_id:item.source_type==='youtube'?clean(vid):''};}).filter(function(item){return item.id;});
+      const usedDemo=!!result.fallback;
       if(items.length) state.dramas=items;
       renderAllViews();
-      const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent=items.length+' hasil • '+(result.providers||[]).join(', ');
-      if(!silent)showToast(items.length+' hasil ditemukan dari beberapa sumber.',items.length?'success':'warning');
+      const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent=usedDemo?'Katalog Demo • '+items.length+' video':items.length+' hasil • '+(result.providers||[]).join(', ');
+      if(!silent)showToast(usedDemo?'API gagal/kuota habis. Katalog Demo ditampilkan.':items.length+' hasil ditemukan.',items.length?'success':'warning');
       if(result.errors&&result.errors.length)console.warn('Provider search:',result.errors);
-    } catch(error){if(!silent)showToast(error.message,'warning');await loadCatalog();}
+    } catch(error){
+      try{const demo=await api('/api/demo-catalog');const items=(demo.items||[]).map(function(item){const id=clean(item.videoId||item.source_video_id||item.id);return {id,title:clean(item.title),category:clean(item.category||categories[0]),episodes:clean(item.channelTitle||'Katalog Demo'),views:'Katalog Demo',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+encodeURIComponent(id),source_video_id:id};}).filter(function(x){return x.id;});if(items.length){state.dramas=items;renderAllViews();const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent='Katalog Demo • '+items.length+' video';if(!silent)showToast('API gagal. Katalog Demo ditampilkan.','warning');}else{if(!silent)showToast(error.message,'warning');await loadCatalog();}}catch(_){if(!silent)showToast(error.message,'warning');await loadCatalog();}
+    }
     finally{if(loading)loading.classList.add('hidden');}
   };
 
 
   window.openVideoModal = function(dramaId) {
     const drama = state.dramas.find(function(item){ return item.id === dramaId; });
-    if (drama && drama.source_type === 'metadata') { showToast('Ini hasil metadata TMDB, bukan tautan video. Cari sumber streaming resmi atau tambahkan URL berizin melalui admin.', 'warning'); return; }
-    originalOpenVideo(dramaId);
+    const videoId=drama&&(drama.source_video_id||extractYouTubeId(drama.id||drama.source_url||''));
+    if(drama&&drama.source_type==='youtube'&&/^[A-Za-z0-9_-]{11}$/.test(videoId)){
+      originalOpenVideo(videoId);
+      const iframe=document.getElementById('modal-iframe');if(iframe){iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';iframe.src=youtubeEmbedUrl(videoId);}
+      const link=document.getElementById('modal-yt-link');if(link)link.href='https://www.youtube.com/watch?v='+encodeURIComponent(videoId);
+    }else{originalOpenVideo(dramaId);}
     if (drama) loadPublicEpisodes(drama);
     if (drama && drama.source_type && drama.source_type !== 'youtube') {
       const iframe = document.getElementById('modal-iframe');
@@ -166,9 +174,7 @@
           const ep = items.find(function(item){ return item.id === btn.dataset.playEpisode; });
           if (!ep) return;
           const iframe = document.getElementById('modal-iframe');
-          if (iframe) iframe.src = ep.source_type === 'youtube' && ep.source_video_id
-            ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ep.source_video_id) + '?autoplay=1&mute=1&playsinline=1&rel=0'
-            : ep.source_url;
+          if (iframe) { const videoId=ep.source_video_id||extractYouTubeId(ep.source_url||''); iframe.src=ep.source_type==='youtube'&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?youtubeEmbedUrl(videoId):ep.source_url; }
         };
       });
     } catch (error) { holder.innerHTML = ''; console.warn('Episode list:', error); }
@@ -302,7 +308,9 @@
         event.preventDefault();
         const number=Number(document.getElementById('yd-episode-number').value), title=document.getElementById('yd-episode-title').value.trim(), sourceUrl=document.getElementById('yd-episode-url').value.trim(), rights=document.getElementById('yd-episode-rights').checked;
         try {
-          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'licensed_embed',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
+          const videoId=extractYouTubeId(sourceUrl);
+          if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw new Error('Gunakan URL video YouTube yang valid.');
+          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:'https://www.youtube.com/watch?v='+videoId,source_video_id:videoId,source_type:'youtube',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
           modal.remove(); openEpisodeManager(dramaId); showToast('Episode berhasil ditambahkan.', 'success');
         } catch(error){ showToast(error.message,'error'); }
       };
@@ -345,23 +353,38 @@
 
   async function loadCatalogAdminSettings(){
     try{
-      const data=await api('/api/admin/settings/catalog'),c=data.catalogConfig||{};
+      const data=await api('/api/admin/settings/catalog'),c=data.catalogConfig||{},d=data.demoCatalogConfig||{};
       const host=document.getElementById('yd-catalog-settings');if(!host)return;
       host.querySelector('#yd-keywords').value=(c.keywords||[]).join('\n');
       host.querySelector('#yd-layout').value=c.layout||'grid';
       host.querySelector('#yd-target').value=c.target||1000;
       host.querySelectorAll('[data-source]').forEach(x=>x.checked=(c.sources||[]).includes(x.dataset.source));
+      host.querySelector('#yd-demo-enabled').checked=d.enabled!==false;
+      host.querySelector('#yd-demo-channels').value=(d.channels||[]).join('\n');
+      host.querySelector('#yd-demo-limit').value=d.maxVideos||1000;
+      host.querySelector('#yd-demo-count').textContent=(data.demoCatalogCount||0)+' video tersimpan';
     }catch(e){showToast(e.message,'error');}
   }
   window.saveCatalogAdminSettings=async function(){
     const host=document.getElementById('yd-catalog-settings');
     const cfg={keywords:host.querySelector('#yd-keywords').value.split(/\n|,/).map(x=>x.trim()).filter(Boolean),layout:host.querySelector('#yd-layout').value,target:Number(host.querySelector('#yd-target').value),sources:Array.from(host.querySelectorAll('[data-source]:checked')).map(x=>x.dataset.source)};
-    try{await api('/api/admin/settings/catalog',{method:'PUT',body:JSON.stringify({catalogConfig:cfg})});state.searchQuery=cfg.keywords[0]||'Drama China Sub Indo';showToast('Pengaturan katalog tersimpan.','success');window.fetchDramasFromYouTube(state.searchQuery,true);}catch(e){showToast(e.message,'error');}
+    const demoCatalogConfig={enabled:host.querySelector('#yd-demo-enabled').checked,channels:host.querySelector('#yd-demo-channels').value.split(/\n|,/).map(x=>x.trim()).filter(Boolean),maxVideos:Number(host.querySelector('#yd-demo-limit').value)||1000};
+    try{await api('/api/admin/settings/catalog',{method:'PUT',body:JSON.stringify({catalogConfig:cfg,demoCatalogConfig})});state.searchQuery=cfg.keywords[0]||'Drama China Sub Indo';showToast('Pengaturan katalog tersimpan.','success');window.fetchDramasFromYouTube(state.searchQuery,true);}catch(e){showToast(e.message,'error');}
+  };
+  window.syncDemoCatalogFromChannels=async function(){
+    const host=document.getElementById('yd-catalog-settings');if(!host)return;
+    const channels=host.querySelector('#yd-demo-channels').value.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
+    const maxVideos=Number(host.querySelector('#yd-demo-limit').value)||1000;
+    if(!channels.length){showToast('Masukkan URL/@handle channel Cici Drama dan Semesta Drama terlebih dahulu.','warning');return;}
+    const button=host.querySelector('#yd-demo-sync');button.disabled=true;button.textContent='Mengimpor video channel...';
+    try{const result=await api('/api/admin/catalog/sync-demo',{method:'POST',body:JSON.stringify({channels,maxVideos})});host.querySelector('#yd-demo-count').textContent=(result.count||0)+' video tersimpan';showToast('Katalog Demo diperbarui: '+(result.count||0)+' video.','success');}
+    catch(e){showToast(e.message,'error');}
+    finally{button.disabled=false;button.textContent='Sinkronkan Semua Video Channel';}
   };
   function addCatalogAdminSettings(){
     const section=document.getElementById('admin-view-settings');if(!section||document.getElementById('yd-catalog-settings'))return;
     const host=document.createElement('div');host.id='yd-catalog-settings';host.className='bg-brand-card border border-white/10 rounded-2xl p-5 space-y-4';
-    host.innerHTML='<div><h3 class="font-bold text-white">Mesin Katalog Global</h3><p class="text-xs text-gray-400 mt-1">Kelola hingga 1.000 item katalog, keyword, sumber metadata/video dan gaya beranda.</p></div><label class="block text-xs text-white">Keyword pencarian (satu per baris)<textarea id="yd-keywords" rows="5" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-sm text-white" placeholder="Drama China Sub Indo\nFTV Indonesia full movie"></textarea></label><div class="grid sm:grid-cols-2 gap-3"><label class="text-xs text-white">Target katalog<input id="yd-target" type="number" min="100" max="1000" value="1000" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"></label><label class="text-xs text-white">Tampilan beranda<select id="yd-layout" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"><option value="grid">Grid</option><option value="carousel">Carousel</option><option value="list">List</option><option value="slider">Slider</option><option value="editorial">Editorial</option></select></label></div><div class="grid grid-cols-2 gap-2 text-xs text-gray-200"><label><input data-source="youtube" type="checkbox" checked> YouTube</label><label><input data-source="dailymotion" type="checkbox" checked> Dailymotion</label><label><input data-source="archive" type="checkbox" checked> Internet Archive</label><label><input data-source="tmdb" type="checkbox" checked> TMDB metadata</label></div><p class="text-[10px] text-amber-300">TMDB hanya menyediakan metadata/poster, bukan hak streaming. Tambahkan Secret TMDB_API_KEY di Cloudflare untuk mengaktifkannya.</p><button onclick="saveCatalogAdminSettings()" class="px-5 py-2.5 rounded-xl bg-brand-pink text-white text-xs font-bold">Simpan Pengaturan Katalog</button>';
+    host.innerHTML='<div><h3 class="font-bold text-white">Mesin Katalog Global</h3><p class="text-xs text-gray-400 mt-1">Kelola keyword pencarian, sumber video, dan tampilan beranda.</p></div><label class="block text-xs text-white">Keyword pencarian (satu per baris)<textarea id="yd-keywords" rows="4" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-sm text-white" placeholder="Drama China Sub Indo\nDrama China pendek full episode"></textarea></label><div class="grid sm:grid-cols-2 gap-3"><label class="text-xs text-white">Target katalog<input id="yd-target" type="number" min="100" max="1000" value="1000" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"></label><label class="text-xs text-white">Tampilan beranda<select id="yd-layout" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"><option value="grid">Grid</option><option value="carousel">Carousel</option><option value="list">List</option><option value="slider">Slider</option><option value="editorial">Editorial</option></select></label></div><div class="grid grid-cols-2 gap-2 text-xs text-gray-200"><label><input data-source="youtube" type="checkbox" checked> YouTube</label><label><input data-source="dailymotion" type="checkbox" checked> Dailymotion</label><label><input data-source="archive" type="checkbox" checked> Internet Archive</label></div><div class="border-t border-white/10 pt-4 space-y-3"><div class="flex items-center justify-between gap-2"><div><h3 class="font-bold text-white">Default Katalog Demo</h3><p class="text-[11px] text-gray-400 mt-1">Ditampilkan otomatis jika API gagal, kuota habis, atau pencarian kosong.</p></div><label class="text-xs text-white flex items-center gap-2"><input id="yd-demo-enabled" type="checkbox" checked> Aktif</label></div><label class="block text-xs text-white">Channel YouTube (satu URL atau @handle per baris)<textarea id="yd-demo-channels" rows="3" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-sm text-white" placeholder="URL channel Cici Drama\nURL channel Semesta Drama"></textarea></label><div class="grid sm:grid-cols-2 gap-3 items-end"><label class="text-xs text-white">Maksimal video<input id="yd-demo-limit" type="number" min="1" max="1000" value="1000" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"></label><div class="text-xs text-gray-300" id="yd-demo-count">0 video tersimpan</div></div><div class="flex flex-wrap gap-2"><button id="yd-demo-sync" onclick="syncDemoCatalogFromChannels()" class="px-4 py-2.5 rounded-xl bg-brand-pink text-white text-xs font-bold">Sinkronkan Semua Video Channel</button><button onclick="saveCatalogAdminSettings()" class="px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold">Simpan Pengaturan</button></div><p class="text-[10px] text-amber-300">Hanya video publik yang mengizinkan pemutaran melalui embed YouTube yang disimpan.</p></div><button onclick="saveCatalogAdminSettings()" class="px-5 py-2.5 rounded-xl bg-brand-pink text-white text-xs font-bold">Simpan Pengaturan Katalog</button>';
     section.appendChild(host);loadCatalogAdminSettings();
   }
 

@@ -1,0 +1,37 @@
+name: Validate YouDrama changes
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - "feat/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youdrama-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Worker bundle
+        run: npm run build
+      - name: Check JavaScript syntax
+        run: |
+          node --check dist/worker.js
+          node --check src/integration.js
+      - name: Verify TMDB removal and demo fallback routes
+        run: |
+          ! grep -RniE 'TMDB_API_KEY|themoviedb|tmdb' index.html src
+          grep -q "/api/admin/catalog/sync-demo" src/worker.template.js
+          grep -q "/api/demo-catalog" src/worker.template.js
+          grep -q "youtubeEmbedUrl" src/integration.js
