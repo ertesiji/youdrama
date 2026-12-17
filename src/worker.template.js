@@ -81,8 +81,12 @@ async function api(request, env, url) {
   if(path==='/api/admin/me' && method==='GET') {
     const admin=await adminFor(request,env); return json({authenticated:!!admin,email:admin?admin.email:null});
   }
+  if(path==='/api/catalog-config' && method==='GET') {
+    const row=await env.DB.prepare("SELECT value FROM settings WHERE key='catalogConfig'").first();
+    return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube','dailymotion','archive'],layout:'grid',target:1000}},200,{'Cache-Control':'public, max-age=60'});
+  }
   if(path==='/api/dramas' && method==='GET') {
-    const rows=await env.DB.prepare("SELECT d.*,(SELECT COUNT(*) FROM episodes e WHERE e.drama_id=d.id AND e.status='published' AND e.rights_status='verified') AS episode_count FROM dramas d WHERE d.status='published' AND d.rights_status='verified' ORDER BY d.is_featured DESC,d.sort_order ASC,d.created_at DESC LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT d.*,(SELECT COUNT(*) FROM episodes e WHERE e.drama_id=d.id AND e.status='published' AND e.rights_status='verified') AS episode_count FROM dramas d WHERE d.status='published' AND d.rights_status='verified' ORDER BY d.is_featured DESC,d.sort_order ASC,d.created_at DESC LIMIT 1000").all();
     return json({items:rows.results},200,{'Cache-Control':'public, max-age=60, s-maxage=120'});
   }
   if(path.startsWith('/api/dramas/') && path.endsWith('/episodes') && method==='GET') {
@@ -115,7 +119,7 @@ async function api(request, env, url) {
   if(path.startsWith('/api/admin/')) {
     const admin=await adminFor(request,env); if(!admin) return json({error:'Sesi admin tidak valid. Silakan login kembali.'},401);
     if(path==='/api/admin/dramas' && method==='GET') {
-      const rows=await env.DB.prepare('SELECT * FROM dramas ORDER BY created_at DESC LIMIT 300').all(); return json({items:rows.results});
+      const rows=await env.DB.prepare('SELECT * FROM dramas ORDER BY created_at DESC LIMIT 1000').all(); return json({items:rows.results});
     }
     if(path==='/api/admin/dramas' && method==='POST') {
       const body=await bodyJson(request), title=safeText(body.title,160), category=safeText(body.category,80);
