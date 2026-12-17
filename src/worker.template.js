@@ -90,6 +90,19 @@ async function api(request, env, url) {
     const rows=await env.DB.prepare("SELECT id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds FROM episodes WHERE drama_id=? AND status='published' AND rights_status='verified' ORDER BY episode_number").bind(id).all();
     return json({items:rows.results});
   }
+  if(path==='/api/discover' && method==='GET') {
+    const q=safeText(url.searchParams.get('q'),120)||'Drama China Sub Indo';
+    const sources=(url.searchParams.get('sources')||'youtube,dailymotion,archive,tmdb').split(',').filter(x=>['youtube','dailymotion','archive','tmdb'].includes(x));
+    const tasks=[];
+    if(sources.includes('youtube')&&env.YOUTUBE_API_KEY) tasks.push((async()=>{const u=new URL('https://www.googleapis.com/youtube/v3/search');u.search=new URLSearchParams({part:'snippet',maxResults:'50',q,type:'video',videoEmbeddable:'true',safeSearch:'moderate',key:env.YOUTUBE_API_KEY}).toString();const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error(d.error?.message||'YouTube API error');return(d.items||[]).filter(x=>x.id?.videoId).map(x=>({id:'yt_'+x.id.videoId,videoId:x.id.videoId,title:safeText(x.snippet?.title,180),description:safeText(x.snippet?.description,400),thumbnail:x.snippet?.thumbnails?.high?.url||x.snippet?.thumbnails?.medium?.url||'',provider:'YouTube',source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+x.id.videoId,category:'Drama China'}));})());
+    if(sources.includes('dailymotion')) tasks.push((async()=>{const u=new URL('https://api.dailymotion.com/videos');u.search=new URLSearchParams({search:q,limit:'30',fields:'id,title,description,thumbnail_720_url,url,duration'});const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error('Dailymotion API error');return(d.list||[]).map(x=>({id:'dm_'+x.id,videoId:x.id,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:x.thumbnail_720_url||'',provider:'Dailymotion',source_type:'external',source_url:'https://www.dailymotion.com/video/'+x.id,category:'Drama & FTV'}));})());
+    if(sources.includes('archive')) tasks.push((async()=>{const u=new URL('https://archive.org/advancedsearch.php');u.search=new URLSearchParams({q:'('+q.replace(/[+]/g,' ') +') AND mediatype:(movies)',fl:'identifier,title,description',rows:'30',page:'1',output:'json'});const r=await fetch(u),d=await r.json();return(d.response?.docs||[]).map(x=>({id:'ia_'+x.identifier,videoId:x.identifier,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:'https://archive.org/services/img/'+encodeURIComponent(x.identifier),provider:'Internet Archive',source_type:'external',source_url:'https://archive.org/details/'+encodeURIComponent(x.identifier),category:'Film & FTV'}));})());
+    if(sources.includes('tmdb')&&env.TMDB_API_KEY) tasks.push((async()=>{const u=new URL('https://api.themoviedb.org/3/search/multi');u.search=new URLSearchParams({query:q,language:'id-ID',page:'1',api_key:env.TMDB_API_KEY});const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error(d.status_message||'TMDB API error');return(d.results||[]).filter(x=>['movie','tv'].includes(x.media_type)).map(x=>({id:'tmdb_'+x.id,videoId:String(x.id),title:safeText(x.title||x.name,180),description:safeText(x.overview,400),thumbnail:x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'',provider:'TMDB (metadata)',source_type:'metadata',source_url:'',category:x.media_type==='tv'?'Serial TV':'Film',year:(x.release_date||x.first_air_date||'').slice(0,4)}));})());
+    const settled=await Promise.allSettled(tasks), items=[], errors=[];
+    for(const result of settled){if(result.status==='fulfilled')items.push(...result.value);else errors.push(String(result.reason?.message||'Provider gagal'));}
+    const unique=Array.from(new Map(items.filter(x=>x.title).map(x=>[x.id,x])).values());
+    return json({items:unique,providers:sources,errors,meta:{count:unique.length,limitPerProvider:50}},200,{'Cache-Control':'private, max-age=60'});
+  }
   if(path==='/api/youtube/search' && method==='GET') {
     if(!env.YOUTUBE_API_KEY) return json({error:'YouTube API belum dikonfigurasi. Tambahkan YOUTUBE_API_KEY pada Worker Secrets.'},503);
     const q=safeText(url.searchParams.get('q'),120); if(q.length<2) return json({error:'Kata pencarian minimal 2 karakter.'},400);
@@ -166,6 +179,18 @@ async function api(request, env, url) {
       await env.DB.prepare('DELETE FROM episodes WHERE id=?').bind(id).run();
       await audit(env,admin,'episode.delete','episode',id);
       return json({ok:true});
+    }
+    if(path==='/api/admin/settings/catalog' && method==='GET') {
+      const row=await env.DB.prepare("SELECT value FROM settings WHERE key='catalogConfig'").first();
+      return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube','dailymotion','archive','tmdb'],layout:'grid',target:1000}});
+    }
+    if(path==='/api/admin/settings/catalog' && method==='PUT') {
+      const body=await bodyJson(request), c=body.catalogConfig||{};
+      const keywords=Array.isArray(c.keywords)?c.keywords.map(x=>safeText(x,120)).filter(Boolean).slice(0,30):[];
+      const sources=Array.isArray(c.sources)?c.sources.filter(x=>['youtube','dailymotion','archive','tmdb'].includes(x)):['youtube','dailymotion','archive'];
+      const config={keywords:Array.from(new Set(keywords)),sources:Array.from(new Set(sources)),layout:['grid','carousel','list','slider','editorial'].includes(c.layout)?c.layout:'grid',target:Math.max(100,Math.min(1000,Number(c.target)||1000))};
+      await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('catalogConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(config)).run();
+      await audit(env,admin,'settings.catalog.update','settings','catalogConfig');return json({ok:true,catalogConfig:config});
     }
     if(path==='/api/admin/settings' && method==='GET') {
       const row=await env.DB.prepare("SELECT value FROM settings WHERE key='adConfig'").first();
