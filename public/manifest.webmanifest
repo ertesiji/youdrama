@@ -1,0 +1,19 @@
+{
+  "name": "YouDrama — Drama China",
+  "short_name": "YouDrama",
+  "description": "Tonton drama China pilihan di YouDrama.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#ec4899",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
