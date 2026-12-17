@@ -117,6 +117,7 @@
     grid.insertAdjacentHTML('beforeend',
       '<select id="adm-source-type" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white"><option value="youtube">YouTube</option><option value="licensed_embed">Embed berlisensi</option><option value="external">Sumber eksternal berizin</option></select>' +
       '<input id="adm-source-url" type="url" placeholder="URL video/embed berizin" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
+      '<input id="adm-poster-url" type="url" placeholder="URL poster/thumbnail HTTPS (opsional)" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
       '<label class="sm:col-span-2 lg:col-span-4 flex items-start gap-2 text-[11px] text-gray-300"><input id="adm-rights-confirm" type="checkbox" class="mt-0.5 accent-pink-500"><span>Saya memastikan memiliki hak/izin untuk menayangkan video ini atau sumber menyediakan embed resmi.</span></label>' +
       '<p class="sm:col-span-2 lg:col-span-4 text-[10px] text-amber-300">Video yang belum dikonfirmasi hak tayangnya disimpan sebagai draft dan tidak tampil ke publik.</p>');
   }
@@ -193,12 +194,12 @@
       await api('/api/admin/dramas', { method: 'POST', body: JSON.stringify({
         title: title, category: category, source_type: sourceType,
         source_video_id: sourceType === 'youtube' ? sourceId : '',
-        source_url: sourceUrl, rights_status: rights ? 'verified' : 'pending',
+        source_url: sourceUrl, poster_url: clean((document.getElementById('adm-poster-url') || {}).value), rights_status: rights ? 'verified' : 'pending',
         status: rights ? 'published' : 'draft'
       }) });
       document.getElementById('adm-new-id').value = '';
       document.getElementById('adm-new-title').value = '';
-      document.getElementById('adm-source-url').value = '';
+      document.getElementById('adm-source-url').value = ''; document.getElementById('adm-poster-url').value = '';
       document.getElementById('adm-rights-confirm').checked = false;
       await loadAdminCatalog(); await loadCatalog();
       showToast(rights ? 'Drama dipublikasikan.' : 'Drama disimpan sebagai draft.', 'success');
