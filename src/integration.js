@@ -327,7 +327,16 @@
         }, 450);
       });
     }
-    try { state.searchQuery = localStorage.getItem('yt_cdrama_query') || 'Drama China pendek Sub Indo'; } catch (_) { state.searchQuery = 'Drama China pendek Sub Indo'; }
-    window.fetchDramasFromYouTube(state.searchQuery, true);
+    api('/api/catalog-config').then(function(saved){
+      const cfg=saved.catalogConfig||{};
+      let hasLocalQuery=false,hasLocalLayout=false;
+      try{hasLocalQuery=!!localStorage.getItem('yt_cdrama_query');hasLocalLayout=!!localStorage.getItem('yd_home_layout');}catch(_){}
+      state.searchQuery=hasLocalQuery?localStorage.getItem('yt_cdrama_query'):((cfg.keywords||[])[0]||'Drama China pendek Sub Indo');
+      if(!hasLocalLayout)applyHomeLayout(cfg.layout||'grid');
+      window.fetchDramasFromYouTube(state.searchQuery,true);
+    }).catch(function(){
+      try{state.searchQuery=localStorage.getItem('yt_cdrama_query')||'Drama China pendek Sub Indo';}catch(_){state.searchQuery='Drama China pendek Sub Indo';}
+      window.fetchDramasFromYouTube(state.searchQuery,true);
+    });
   });
 })();
