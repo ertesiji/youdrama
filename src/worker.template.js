@@ -188,7 +188,7 @@ async function api(request, env, url) {
     if(path==='/api/admin/settings/catalog' && method==='PUT') {
       const body=await bodyJson(request), c=body.catalogConfig||{};
       const keywords=Array.isArray(c.keywords)?c.keywords.map(x=>safeText(x,120)).filter(Boolean).slice(0,30):[];
-      const sources=Array.isArray(c.sources)?c.sources.filter(x=>['youtube','dailymotion','archive'].includes(x)):['youtube','dailymotion','archive'];
+      const sources=['youtube'];
       const config={keywords:Array.from(new Set(keywords)),sources:Array.from(new Set(sources)),layout:['grid','carousel','list','slider','editorial'].includes(c.layout)?c.layout:'grid',target:Math.max(100,Math.min(1000,Number(c.target)||1000))};
       await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('catalogConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(config)).run();
       await audit(env,admin,'settings.catalog.update','settings','catalogConfig');return json({ok:true,catalogConfig:config});
