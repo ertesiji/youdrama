@@ -127,7 +127,7 @@ async function api(request, env, url) {
       const sourceId=safeText(body.source_video_id,80), sourceUrl=String(body.source_url||'').trim();
       if(!title||!category||!sourceUrl) return json({error:'Judul, kategori, dan URL sumber wajib diisi.'},400);
       let parsed; try{parsed=new URL(sourceUrl);}catch{return json({error:'URL sumber tidak valid.'},400);}
-      const allowed=sourceType==='youtube'?['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']:['youtube.com','www.youtube.com','youtu.be','player.vimeo.com','vimeo.com','archive.org','www.archive.org'];
+      const allowed=sourceType==='youtube'?['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']:['youtube.com','www.youtube.com','youtu.be','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum masuk daftar embed yang diizinkan.'},400);
       const rights=body.rights_status==='verified'?'verified':'pending', status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
       await env.DB.prepare('INSERT INTO dramas(id,title,category,synopsis,poster_url,source_type,source_url,source_video_id,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,title,category,safeText(body.synopsis,2000),safeText(body.poster_url,500),sourceType,sourceUrl,sourceId,rights,status).run();
@@ -160,7 +160,7 @@ async function api(request, env, url) {
       const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
       if(!number||!title||!sourceUrl) return json({error:'Nomor episode, judul, dan URL sumber wajib diisi.'},400);
       let parsed; try { parsed=new URL(sourceUrl); } catch(e) { return json({error:'URL sumber tidak valid.'},400); }
-      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','archive.org','www.archive.org'];
+      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum diizinkan.'},400);
       const rights=body.rights_status==='verified'?'verified':'pending';
       const status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
