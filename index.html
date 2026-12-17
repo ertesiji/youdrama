@@ -1792,7 +1792,7 @@
 
         async function shareDrama(title, id) {
             const drama = state.dramas.find(item => item.id === id);
-            const params = new URLSearchParams({title, type:drama && drama.source_type || 'youtube'});
+            const params = new URLSearchParams({title, type:drama && drama.source_type === 'youtube' ? 'youtube' : 'external'});
             if (drama && drama.source_url) params.set('source', drama.source_url);
             if (drama && drama.thumbnail) params.set('thumb', drama.thumbnail);
             const url = `https://youdrama.visitmybio.xyz/d/${encodeURIComponent(id)}?${params.toString()}`;
