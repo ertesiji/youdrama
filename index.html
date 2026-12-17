@@ -2028,10 +2028,24 @@
         // --- 11. DASHBOARD ADMIN ---
         function openAdminDashboard() {
             const page = document.getElementById('page-admin');
-            page.classList.remove('hidden');
-            page.classList.add('flex');
-            syncAdminFields();
-            switchAdminTab('overview');
+            if (!page) {
+                console.error('[YouDrama Admin] Elemen #page-admin tidak ditemukan.');
+                showToast('Dashboard Admin gagal dimuat. Muat ulang halaman.', 'error');
+                return;
+            }
+            try {
+                page.classList.remove('hidden');
+                page.classList.add('flex');
+                try { syncAdminFields(); } catch (error) {
+                    console.error('[YouDrama Admin] Gagal menyinkronkan field:', error);
+                }
+                switchAdminTab('overview');
+            } catch (error) {
+                console.error('[YouDrama Admin] Gagal membuka dashboard:', error);
+                page.classList.add('hidden');
+                page.classList.remove('flex');
+                showToast('Dashboard Admin gagal dibuka. Silakan muat ulang halaman.', 'error');
+            }
         }
 
         function closeAdminDashboard() {
@@ -2042,19 +2056,32 @@
         }
 
         function switchAdminTab(tab) {
+            const targetView = document.getElementById(`admin-view-${tab}`);
+            const activeBtn = document.getElementById(`admin-tab-${tab}`);
+            if (!targetView || !activeBtn) {
+                console.error('[YouDrama Admin] Tab tidak ditemukan:', tab);
+                showToast('Bagian dashboard tidak lengkap. Muat ulang halaman.', 'error');
+                return;
+            }
             document.querySelectorAll('.admin-view').forEach(v => v.classList.add('hidden'));
             document.querySelectorAll('.admin-nav-btn').forEach(btn => {
                 btn.classList.remove('bg-brand-pink', 'text-white', 'font-bold');
                 btn.classList.add('text-gray-400', 'font-semibold');
             });
-
-            document.getElementById(`admin-view-${tab}`).classList.remove('hidden');
-            const activeBtn = document.getElementById(`admin-tab-${tab}`);
+            targetView.classList.remove('hidden');
             activeBtn.classList.add('bg-brand-pink', 'text-white', 'font-bold');
             activeBtn.classList.remove('text-gray-400', 'font-semibold');
-
-            if (tab === 'dramas') renderAdminDramaTable();
-            if (tab === 'overview') syncAdminFields();
+            if (tab === 'dramas') {
+                try { renderAdminDramaTable(); } catch (error) {
+                    console.error('[YouDrama Admin] Gagal menampilkan katalog:', error);
+                    showToast('Katalog Admin gagal dimuat.', 'error');
+                }
+            }
+            if (tab === 'overview') {
+                try { syncAdminFields(); } catch (error) {
+                    console.error('[YouDrama Admin] Gagal menyinkronkan ringkasan:', error);
+                }
+            }
         }
 
         function syncAdminFields() {
