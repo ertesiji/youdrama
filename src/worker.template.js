@@ -240,6 +240,18 @@ export default {
     const url=new URL(request.url);
     try {
       if(url.pathname.startsWith('/api/')) return (await api(request,env,url))||json({error:'Endpoint tidak ditemukan.'},404);
+      if(url.pathname.startsWith('/d/')) {
+        const sharedId=decodeURIComponent(url.pathname.slice(3)).slice(0,100);
+        const drama=await env.DB.prepare("SELECT title,synopsis,poster_url,source_video_id,id FROM dramas WHERE (source_video_id=? OR id=?) AND status='published' AND rights_status='verified' LIMIT 1").bind(sharedId,sharedId).first();
+        if(!drama) return text('Drama tidak ditemukan.','text/plain; charset=utf-8',404);
+        const title=String(drama.title||'Drama pilihan YouDrama').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
+        const desc=String(drama.synopsis||('Tonton '+drama.title+' sekarang di YouDrama. Temukan drama pilihan, lanjutkan episode favoritmu, dan bagikan keseruannya!')).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c])).slice(0,300);
+        const image=drama.poster_url||('https://i.ytimg.com/vi/'+encodeURIComponent(drama.source_video_id||sharedId)+'/hqdefault.jpg');
+        const target='/?watch='+encodeURIComponent(drama.source_video_id||sharedId);
+        const canonical=url.origin+url.pathname;
+        const page='<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | YouDrama</title><meta name="description" content="'+desc+'"><link rel="canonical" href="'+canonical+'"><meta property="og:type" content="video.other"><meta property="og:site_name" content="YouDrama"><meta property="og:title" content="'+title+' — Tonton Sekarang di YouDrama"><meta property="og:description" content="Jangan lewatkan '+title+'! Tonton drama pilihanmu di YouDrama. Buka sekarang, lanjutkan cerita, dan nikmati setiap episodenya."><meta property="og:url" content="'+canonical+'"><meta property="og:image" content="'+image+'"><meta property="og:image:alt" content="'+title+' — YouDrama"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="'+title+' — YouDrama"><meta name="twitter:description" content="Tonton '+title+' sekarang di YouDrama. Buka dan lanjutkan drama favoritmu!"><meta name="twitter:image" content="'+image+'"><meta http-equiv="refresh" content="2;url='+target+'"><style>body{margin:0;background:#09090b;color:white;font:16px system-ui;display:grid;min-height:100vh;place-items:center;text-align:center}.card{max-width:420px;padding:28px}.card img{width:100%;border-radius:18px;aspect-ratio:16/9;object-fit:cover}.btn{display:inline-block;margin-top:18px;padding:14px 24px;border-radius:30px;background:#ec4899;color:white;text-decoration:none;font-weight:800}</style></head><body><main class="card"><img src="'+image+'" alt="'+title+'"><h1>'+title+'</h1><p>Drama pilihanmu menunggu. Buka YouDrama dan mulai menonton sekarang.</p><a class="btn" href="'+target+'">TONTON SEKARANG</a></main><script>setTimeout(()=>location.replace('+JSON.stringify(target)+'),1200)</script></body></html>';
+        return text(page,'text/html; charset=utf-8',200,{'Cache-Control':'public, max-age=60'});
+      }
       if(url.pathname==='/manifest.webmanifest') return text(MANIFEST,'application/manifest+json; charset=utf-8');
       if(url.pathname==='/sw.js') return text(SERVICE_WORKER,'application/javascript; charset=utf-8',200,{'Service-Worker-Allowed':'/','Cache-Control':'no-cache'});
       if(url.pathname==='/icon.svg') return text(ICON,'image/svg+xml; charset=utf-8',200,{'Cache-Control':'public, max-age=86400'});
