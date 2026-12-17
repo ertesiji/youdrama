@@ -5,7 +5,8 @@ YouDrama is a mobile-first Chinese short-drama web app. The original interface i
 ## Stack
 - Cloudflare Workers API + same-origin app delivery
 - Cloudflare D1 database: `youdrama_db`
-- Optional Cloudflare R2 bucket: `youdrama-media` (enable R2 first)
+- External video providers (YouTube and permitted embed providers)
+- External poster/thumbnail URLs (no R2 dependency)
 - PWA manifest and service worker
 
 ## Build and deploy
@@ -16,11 +17,13 @@ npx wrangler deploy
 
 ## Worker bindings and secrets
 - D1 binding `DB` → `youdrama_db`
-- Optional R2 binding `MEDIA` → `youdrama-media`
 - Secret `ADMIN_SETUP_TOKEN`: one-time first-admin activation code
-- Secret `YOUTUBE_API_KEY`: optional YouTube Data API v3 key
+- Secret `YOUTUBE_API_KEY`: optional YouTube Data API v3 key for server-side discovery
 
 Set secrets with `npx wrangler secret put ADMIN_SETUP_TOKEN` and `npx wrangler secret put YOUTUBE_API_KEY`.
+
+## Media without R2
+YouDrama does not require Cloudflare R2. Poster and thumbnail fields store HTTPS URLs from an external image host or provider. Videos are played from YouTube or other permitted embed providers. Direct file uploads to YouDrama are intentionally not enabled.
 
 ## Admin setup
 1. Set `ADMIN_SETUP_TOKEN` as a Worker secret.
@@ -32,6 +35,3 @@ Passwords are PBKDF2-SHA256 hashed server-side. Sessions are opaque, stored hash
 
 ## Video source policy
 Only publish videos you own, have licensed, or whose provider explicitly permits embedding. YouTube API results are discovery suggestions and are not automatically published. Unverified content stays as a draft.
-
-## R2
-Enable R2 in the Cloudflare dashboard and create bucket `youdrama-media`, then add the R2 binding. Until then, poster uploads remain disabled; D1 and API features work.
