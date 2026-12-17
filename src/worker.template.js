@@ -83,7 +83,7 @@ async function api(request, env, url) {
   }
   if(path==='/api/catalog-config' && method==='GET') {
     const row=await env.DB.prepare("SELECT value FROM settings WHERE key='catalogConfig'").first();
-    return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube','dailymotion','archive'],layout:'grid',target:1000}},200,{'Cache-Control':'public, max-age=60'});
+    return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube'],layout:'grid',target:1000}},200,{'Cache-Control':'public, max-age=60'});
   }
   if(path==='/api/dramas' && method==='GET') {
     const rows=await env.DB.prepare("SELECT d.*,(SELECT COUNT(*) FROM episodes e WHERE e.drama_id=d.id AND e.status='published' AND e.rights_status='verified') AS episode_count FROM dramas d WHERE d.status='published' AND d.rights_status='verified' ORDER BY d.is_featured DESC,d.sort_order ASC,d.created_at DESC LIMIT 1000").all();
@@ -96,11 +96,9 @@ async function api(request, env, url) {
   }
   if(path==='/api/discover' && method==='GET') {
     const q=safeText(url.searchParams.get('q'),120)||'Drama China Sub Indo';
-    const sources=(url.searchParams.get('sources')||'youtube,dailymotion,archive').split(',').filter(x=>['youtube','dailymotion','archive'].includes(x));
+    const sources=(url.searchParams.get('sources')||'youtube').split(',').filter(x=>x==='youtube');
     const tasks=[];
     if(sources.includes('youtube')&&env.YOUTUBE_API_KEY) tasks.push((async()=>{const u=new URL('https://www.googleapis.com/youtube/v3/search');u.search=new URLSearchParams({part:'snippet',maxResults:'50',q,type:'video',videoEmbeddable:'true',safeSearch:'moderate',key:env.YOUTUBE_API_KEY}).toString();const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error(d.error?.message||'YouTube API error');return(d.items||[]).filter(x=>x.id?.videoId).map(x=>({id:'yt_'+x.id.videoId,videoId:x.id.videoId,title:safeText(x.snippet?.title,180),description:safeText(x.snippet?.description,400),thumbnail:x.snippet?.thumbnails?.high?.url||x.snippet?.thumbnails?.medium?.url||'',provider:'YouTube',source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+x.id.videoId,category:'Drama China'}));})());
-    if(sources.includes('dailymotion')) tasks.push((async()=>{const u=new URL('https://api.dailymotion.com/videos');u.search=new URLSearchParams({search:q,limit:'30',fields:'id,title,description,thumbnail_720_url,url,duration'});const r=await fetch(u),d=await r.json();if(!r.ok)throw new Error('Dailymotion API error');return(d.list||[]).map(x=>({id:'dm_'+x.id,videoId:x.id,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:x.thumbnail_720_url||'',provider:'Dailymotion',source_type:'external',source_url:'https://www.dailymotion.com/video/'+x.id,category:'Drama & FTV'}));})());
-    if(sources.includes('archive')) tasks.push((async()=>{const u=new URL('https://archive.org/advancedsearch.php');u.search=new URLSearchParams({q:'('+q.replace(/[+]/g,' ') +') AND mediatype:(movies)',fl:'identifier,title,description',rows:'30',page:'1',output:'json'});const r=await fetch(u),d=await r.json();return(d.response?.docs||[]).map(x=>({id:'ia_'+x.identifier,videoId:x.identifier,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:'https://archive.org/services/img/'+encodeURIComponent(x.identifier),provider:'Internet Archive',source_type:'external',source_url:'https://archive.org/details/'+encodeURIComponent(x.identifier),category:'Film & FTV'}));})());
     const settled=await Promise.allSettled(tasks), items=[], errors=[];
     for(const result of settled){if(result.status==='fulfilled')items.push(...result.value);else errors.push(String(result.reason?.message||'Provider gagal'));}
     const unique=Array.from(new Map(items.filter(x=>x.title).map(x=>[x.id,x])).values());
@@ -122,11 +120,11 @@ async function api(request, env, url) {
     }
     if(path==='/api/admin/dramas' && method==='POST') {
       const body=await bodyJson(request), title=safeText(body.title,160), category=safeText(body.category,80);
-      const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
+      const sourceType='youtube';
       const sourceId=safeText(body.source_video_id,80), sourceUrl=String(body.source_url||'').trim();
       if(!title||!category||!sourceUrl) return json({error:'Judul, kategori, dan URL sumber wajib diisi.'},400);
       let parsed; try{parsed=new URL(sourceUrl);}catch{return json({error:'URL sumber tidak valid.'},400);}
-      const allowed=sourceType==='youtube'?['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']:['youtube.com','www.youtube.com','youtu.be','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
+      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum masuk daftar embed yang diizinkan.'},400);
       const rights=body.rights_status==='verified'?'verified':'pending', status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
       await env.DB.prepare('INSERT INTO dramas(id,title,category,synopsis,poster_url,source_type,source_url,source_video_id,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,title,category,safeText(body.synopsis,2000),safeText(body.poster_url,500),sourceType,sourceUrl,sourceId,rights,status).run();
@@ -156,10 +154,10 @@ async function api(request, env, url) {
       const drama=await env.DB.prepare('SELECT id FROM dramas WHERE id=?').bind(dramaId).first();
       if(!drama) return json({error:'Drama tidak ditemukan.'},404);
       const number=Math.max(1,Math.floor(Number(body.episode_number)||0)), title=safeText(body.title,160), sourceUrl=String(body.source_url||'').trim();
-      const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
+      const sourceType='youtube';
       if(!number||!title||!sourceUrl) return json({error:'Nomor episode, judul, dan URL sumber wajib diisi.'},400);
       let parsed; try { parsed=new URL(sourceUrl); } catch(e) { return json({error:'URL sumber tidak valid.'},400); }
-      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
+      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum diizinkan.'},400);
       const rights=body.rights_status==='verified'?'verified':'pending';
       const status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
@@ -185,7 +183,7 @@ async function api(request, env, url) {
     }
     if(path==='/api/admin/settings/catalog' && method==='GET') {
       const row=await env.DB.prepare("SELECT value FROM settings WHERE key='catalogConfig'").first();
-      return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube','dailymotion','archive'],layout:'grid',target:1000}});
+      return json({catalogConfig:row?JSON.parse(row.value):{keywords:['Drama China Sub Indo','Drama China pendek full episode','FTV Indonesia full movie'],sources:['youtube'],layout:'grid',target:1000}});
     }
     if(path==='/api/admin/settings/catalog' && method==='PUT') {
       const body=await bodyJson(request), c=body.catalogConfig||{};
