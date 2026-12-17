@@ -290,6 +290,20 @@
     if (!document.querySelector('link[rel=\"manifest\"]')) { const manifest = document.createElement('link'); manifest.rel = 'manifest'; manifest.href = '/manifest.webmanifest'; document.head.appendChild(manifest); }
     if (!document.querySelector('link[rel=\"icon\"]')) { const icon = document.createElement('link'); icon.rel = 'icon'; icon.href = '/icon.svg'; document.head.appendChild(icon); }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(error){ console.warn('PWA service worker:', error); });
+    const oldSearch = document.getElementById('search-input');
+    if (oldSearch) {
+      const search = oldSearch.cloneNode(true);
+      oldSearch.replaceWith(search);
+      let searchTimer;
+      search.addEventListener('input', function(event) {
+        clearTimeout(searchTimer);
+        const value = event.target.value.trim();
+        searchTimer = setTimeout(function() {
+          if (value.length >= 2) window.fetchDramasFromYouTube(value + ' Drama China');
+          else loadCatalog();
+        }, 450);
+      });
+    }
     loadCatalog();
   });
 })();
