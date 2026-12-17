@@ -14,6 +14,7 @@
   };
   const originalOpenAdmin = window.openAdminDashboard;
   const originalCloseAdmin = window.closeAdminDashboard;
+  const originalSyncAdminFields = window.syncAdminFields;
   const originalOpenVideo = window.openVideoModal;
   const originalRenderFeed = window.renderCuplikanFeed;
   const categories = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
@@ -178,7 +179,7 @@
       }
     } catch (error) { showToast(error.message, 'error'); }
   };
-  window.closeAdminDashboard = function() { originalCloseAdmin(); };
+  window.closeAdminDashboard = async function() { try { await api('/api/admin/logout', { method: 'POST', body: '{}' }); } catch (_) {} originalCloseAdmin(); };
 
   window.adminAddDrama = async function() {
     const sourceType = (document.getElementById('adm-source-type') || {}).value || 'youtube';
@@ -265,6 +266,24 @@
       await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ adConfig: config }) });
       state.adConfig = config; renderBerandaGrid(); syncAdminFields(); showToast('Pengaturan iklan tersimpan.', 'success');
     } catch (error) { showToast(error.message, 'error'); }
+  };
+
+  window.syncAdminFields = function() {
+    originalSyncAdminFields();
+    const keyField = document.getElementById('adm-api-key');
+    if (keyField) { keyField.value = 'Dikelola aman melalui Cloudflare Worker Secrets'; keyField.readOnly = true; }
+  };
+  window.saveAdminApiSettings = function() {
+    const query = (document.getElementById('adm-api-query') || {}).value || 'Drama China Sub Indo Full Episode';
+    state.searchQuery = query.trim();
+    try { localStorage.setItem('yt_cdrama_query', state.searchQuery); } catch (_) {}
+    showToast('Kata kunci tersimpan. API key dikelola melalui Cloudflare Worker Secrets.', 'success');
+    fetchDramasFromYouTube(state.searchQuery);
+  };
+  window.resetAdminApiSettings = function() {
+    const query = document.getElementById('adm-api-query');
+    if (query) query.value = 'Drama China Sub Indo Full Episode';
+    window.saveAdminApiSettings();
   };
 
   window.addEventListener('DOMContentLoaded', function() {
