@@ -1,0 +1,177 @@
+const APP_HTML = __INDEX_HTML__.replace('</body>', '<script>' + __INTEGRATION__ + '</script></body>');
+const MANIFEST = __MANIFEST__;
+const SERVICE_WORKER = __SERVICE_WORKER__;
+const ICON = __ICON__;
+
+const json = (data, status, headers) => new Response(JSON.stringify(data), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {}) });
+const text = (body, type, status, headers) => new Response(body, { status: status || 200, headers: Object.assign({ 'Content-Type': type || 'text/plain; charset=utf-8' }, headers || {}) });
+const now = () => Math.floor(Date.now() / 1000);
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+const randomToken = (n) => { const bytes = new Uint8Array(n || 32); crypto.getRandomValues(bytes); return b64url(bytes); };
+const sha256 = async value => b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+const safeText = (v, max) => String(v == null ? '' : v).replace(/[<>"']/g, '').replace(new RegExp(String.fromCharCode(96), 'g'), '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max || 500);
+const COOKIE = '__Host-youdrama_session';
+const setCookie = token => COOKIE + '=' + (token || '') + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + (token ? '604800' : '0');
+const getCookie = request => (request.headers.get('Cookie') || '').split(';').map(v => v.trim()).find(v => v.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1) || '';
+const sameOrigin = request => { const origin = request.headers.get('Origin'); return !origin || origin === new URL(request.url).origin; };
+const bodyJson = async request => { const length = Number(request.headers.get('Content-Length') || 0); if (length > 100000) throw new Error('Payload terlalu besar'); return request.json(); };
+const passwordHash = async (password, salt) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 310000, hash: 'SHA-256' }, key, 256);
+  return b64url(bits);
+};
+const equal = (a,b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let n=0; for(let i=0;i<a.length;i++) n |= a.charCodeAt(i)^b.charCodeAt(i); return n===0; };
+async function adminFor(request, env) {
+  const token = getCookie(request); if (!token) return null;
+  return await env.DB.prepare('SELECT s.admin_id,u.email FROM sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND s.expires_at>?').bind(await sha256(token), now()).first();
+}
+async function audit(env, admin, action, entity, id) {
+  await env.DB.prepare('INSERT INTO audit_logs(admin_id,action,entity_type,entity_id) VALUES(?,?,?,?)').bind(admin ? admin.admin_id : null, action, entity || null, id || null).run();
+}
+async function api(request, env, url) {
+  const path=url.pathname, method=request.method;
+  if(!sameOrigin(request)) return json({error:'Origin tidak diizinkan.'},403);
+  if(path==='/api/health' && method==='GET') return json({ok:true,service:'YouDrama API',database:!!env.DB,media:!!env.MEDIA,time:new Date().toISOString()});
+  if(path==='/api/admin/status' && method==='GET') {
+    const row=await env.DB.prepare('SELECT COUNT(*) AS total FROM admin_users').first();
+    return json({needsSetup:Number(row.total||0)===0,setupAvailable:!!env.ADMIN_SETUP_TOKEN});
+  }
+  if(path==='/api/admin/bootstrap' && method==='POST') {
+    if(!env.ADMIN_SETUP_TOKEN) return json({error:'ADMIN_SETUP_TOKEN belum dikonfigurasi di Cloudflare Worker Secrets.'},503);
+    const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM admin_users').first();
+    if(Number(count.total||0)!==0) return json({error:'Admin pertama sudah dibuat.'},409);
+    const body=await bodyJson(request);
+    if(!equal(String(body.token||''),env.ADMIN_SETUP_TOKEN)) return json({error:'Kode aktivasi salah.'},403);
+    const email=String(body.email||'').trim().toLowerCase(), password=String(body.password||'');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<12||password.length>200) return json({error:'Email tidak valid atau password minimal 12 karakter.'},400);
+    const id=crypto.randomUUID(), salt=randomToken(16), hash=await passwordHash(password,salt);
+    await env.DB.prepare('INSERT INTO admin_users(id,email,password_hash,password_salt) VALUES(?,?,?,?)').bind(id,email,hash,salt).run();
+    const token=randomToken(), created=now();
+    await env.DB.prepare('INSERT INTO sessions(id_hash,admin_id,expires_at,created_at) VALUES(?,?,?,?)').bind(await sha256(token),id,created+604800,created).run();
+    await audit(env,{admin_id:id},'admin.bootstrap','admin',id);
+    return json({ok:true,email},201,{'Set-Cookie':setCookie(token)});
+  }
+  if(path==='/api/admin/login' && method==='POST') {
+    const body=await bodyJson(request), email=String(body.email||'').trim().toLowerCase(), password=String(body.password||'');
+    const ip=request.headers.get('CF-Connecting-IP')||'unknown', key=await sha256(ip+':'+email);
+    let attempt=await env.DB.prepare('SELECT attempts,window_started,blocked_until FROM login_attempts WHERE key=?').bind(key).first();
+    if(attempt && Number(attempt.blocked_until)>now()) return json({error:'Terlalu banyak percobaan. Coba lagi 15 menit.'},429);
+    if(!attempt || now()-Number(attempt.window_started)>900) {
+      await env.DB.prepare('INSERT OR REPLACE INTO login_attempts(key,attempts,window_started,blocked_until) VALUES(?,0,?,0)').bind(key,now()).run();
+      attempt={attempts:0};
+    }
+    const user=await env.DB.prepare('SELECT id,email,password_hash,password_salt FROM admin_users WHERE email=? COLLATE NOCASE').bind(email).first();
+    const computed=await passwordHash(password||'invalid',user?user.password_salt:'dummy-salt');
+    if(!user || !equal(computed,user.password_hash)) {
+      const tries=Number(attempt.attempts||0)+1, blocked=tries>=8?now()+900:0;
+      await env.DB.prepare('INSERT OR REPLACE INTO login_attempts(key,attempts,window_started,blocked_until) VALUES(?,?,?,?)').bind(key,tries,now(),blocked).run();
+      return json({error:'Email atau password salah.'},401);
+    }
+    await env.DB.prepare('DELETE FROM login_attempts WHERE key=?').bind(key).run();
+    const token=randomToken(), created=now();
+    await env.DB.prepare('INSERT INTO sessions(id_hash,admin_id,expires_at,created_at) VALUES(?,?,?,?)').bind(await sha256(token),user.id,created+604800,created).run();
+    await env.DB.prepare('UPDATE admin_users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?').bind(user.id).run();
+    await audit(env,{admin_id:user.id},'admin.login','admin',user.id);
+    return json({ok:true,email:user.email},200,{'Set-Cookie':setCookie(token)});
+  }
+  if(path==='/api/admin/logout' && method==='POST') {
+    const token=getCookie(request); if(token) await env.DB.prepare('DELETE FROM sessions WHERE id_hash=?').bind(await sha256(token)).run();
+    return json({ok:true},200,{'Set-Cookie':setCookie('')});
+  }
+  if(path==='/api/admin/me' && method==='GET') {
+    const admin=await adminFor(request,env); return json({authenticated:!!admin,email:admin?admin.email:null});
+  }
+  if(path==='/api/dramas' && method==='GET') {
+    const rows=await env.DB.prepare("SELECT d.*,(SELECT COUNT(*) FROM episodes e WHERE e.drama_id=d.id AND e.status='published' AND e.rights_status='verified') AS episode_count FROM dramas d WHERE d.status='published' AND d.rights_status='verified' ORDER BY d.is_featured DESC,d.sort_order ASC,d.created_at DESC LIMIT 100").all();
+    return json({items:rows.results},200,{'Cache-Control':'public, max-age=60, s-maxage=120'});
+  }
+  if(path.startsWith('/api/dramas/') && path.endsWith('/episodes') && method==='GET') {
+    const id=decodeURIComponent(path.split('/')[3]||'');
+    const rows=await env.DB.prepare("SELECT id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds FROM episodes WHERE drama_id=? AND status='published' AND rights_status='verified' ORDER BY episode_number").bind(id).all();
+    return json({items:rows.results});
+  }
+  if(path==='/api/youtube/search' && method==='GET') {
+    if(!env.YOUTUBE_API_KEY) return json({error:'YouTube API belum dikonfigurasi. Tambahkan YOUTUBE_API_KEY pada Worker Secrets.'},503);
+    const q=safeText(url.searchParams.get('q'),120); if(q.length<2) return json({error:'Kata pencarian minimal 2 karakter.'},400);
+    const yt=new URL('https://www.googleapis.com/youtube/v3/search');
+    yt.search=new URLSearchParams({part:'snippet',maxResults:'20',q:q,type:'video',videoEmbeddable:'true',key:env.YOUTUBE_API_KEY}).toString();
+    const response=await fetch(yt), data=await response.json();
+    if(!response.ok||data.error) return json({error:data.error&&data.error.message?data.error.message:'YouTube API gagal.'},502);
+    return json({items:(data.items||[]).map(item=>({videoId:item.id&&item.id.videoId,title:safeText(item.snippet&&item.snippet.title),description:safeText(item.snippet&&item.snippet.description,300),thumbnail:item.snippet&&item.snippet.thumbnails&&(item.snippet.thumbnails.high||item.snippet.thumbnails.medium)?(item.snippet.thumbnails.high||item.snippet.thumbnails.medium).url:''})).filter(x=>x.videoId},200,{'Cache-Control':'private, max-age=30'});
+  }
+  if(path.startsWith('/api/admin/')) {
+    const admin=await adminFor(request,env); if(!admin) return json({error:'Sesi admin tidak valid. Silakan login kembali.'},401);
+    if(path==='/api/admin/dramas' && method==='GET') {
+      const rows=await env.DB.prepare('SELECT * FROM dramas ORDER BY created_at DESC LIMIT 300').all(); return json({items:rows.results});
+    }
+    if(path==='/api/admin/dramas' && method==='POST') {
+      const body=await bodyJson(request), title=safeText(body.title,160), category=safeText(body.category,80);
+      const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
+      const sourceId=safeText(body.source_video_id,80), sourceUrl=String(body.source_url||'').trim();
+      if(!title||!category||!sourceUrl) return json({error:'Judul, kategori, dan URL sumber wajib diisi.'},400);
+      let parsed; try{parsed=new URL(sourceUrl);}catch{return json({error:'URL sumber tidak valid.'},400);}
+      const allowed=sourceType==='youtube'?['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']:['youtube.com','www.youtube.com','youtu.be','player.vimeo.com','vimeo.com','archive.org','www.archive.org'];
+      if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum masuk daftar embed yang diizinkan.'},400);
+      const rights=body.rights_status==='verified'?'verified':'pending', status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
+      await env.DB.prepare('INSERT INTO dramas(id,title,category,synopsis,poster_url,source_type,source_url,source_video_id,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,title,category,safeText(body.synopsis,2000),safeText(body.poster_url,500),sourceType,sourceUrl,sourceId,rights,status).run();
+      await audit(env,admin,'drama.create','drama',id); return json({ok:true,id,status,rights_status:rights},201);
+    }
+    const match=path.match(/^\/api\/admin\/dramas\/([^/]+)$/);
+    if(match && method==='PATCH') {
+      const id=decodeURIComponent(match[1]), body=await bodyJson(request), old=await env.DB.prepare('SELECT * FROM dramas WHERE id=?').bind(id).first();
+      if(!old) return json({error:'Drama tidak ditemukan.'},404);
+      const rights=body.rights_status==='verified'?'verified':old.rights_status;
+      const status=body.status==='published'&&rights==='verified'?'published':(body.status||old.status);
+      await env.DB.prepare('UPDATE dramas SET rights_status=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(rights,status,id).run();
+      await audit(env,admin,'drama.update','drama',id); return json({ok:true});
+    }
+    if(match && method==='DELETE') {
+      const id=decodeURIComponent(match[1]); await env.DB.prepare('DELETE FROM dramas WHERE id=?').bind(id).run();
+      await audit(env,admin,'drama.delete','drama',id); return json({ok:true});
+    }
+    if(path==='/api/admin/settings' && method==='GET') {
+      const row=await env.DB.prepare("SELECT value FROM settings WHERE key='adConfig'").first();
+      return json({adConfig:row?JSON.parse(row.value):{enabled:true,berandaCount:2,cuplikanFreq:5,customCode:''}});
+    }
+    if(path==='/api/admin/settings' && method==='PUT') {
+      const body=await bodyJson(request), a=body.adConfig||{};
+      const config={enabled:!!a.enabled,berandaCount:Math.max(0,Math.min(10,Number(a.berandaCount)||0)),cuplikanFreq:Math.max(0,Math.min(20,Number(a.cuplikanFreq)||0)),customCode:''};
+      await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('adConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(config)).run();
+      await audit(env,admin,'settings.ads.update','settings','adConfig'); return json({ok:true,adConfig:config});
+    }
+    if(path==='/api/admin/upload' && method==='POST') {
+      if(!env.MEDIA) return json({error:'R2 belum diaktifkan atau binding MEDIA belum dipasang.'},503);
+      const form=await request.formData(), file=form.get('file');
+      if(!(file instanceof File)||file.size>5242880||!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type)) return json({error:'File harus JPG, PNG, WebP, atau AVIF maksimal 5 MB.'},400);
+      const ext=file.type.split('/')[1].replace('jpeg','jpg'), key='posters/'+crypto.randomUUID()+'.'+ext;
+      await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:file.type,cacheControl:'public, max-age=31536000, immutable'}});
+      return json({ok:true,key:key,url:'/media/'+key},201);
+    }
+    return json({error:'Endpoint admin tidak ditemukan.'},404);
+  }
+  return null;
+}
+
+export default {
+  async fetch(request,env,ctx) {
+    const url=new URL(request.url);
+    try {
+      if(url.pathname.startsWith('/api/')) return (await api(request,env,url))||json({error:'Endpoint tidak ditemukan.'},404);
+      if(url.pathname.startsWith('/media/')) {
+        if(!env.MEDIA) return text('R2 belum diaktifkan.','text/plain; charset=utf-8',503);
+        const key=decodeURIComponent(url.pathname.slice(7)); if(!key||key.includes('..')) return text('Not found','text/plain; charset=utf-8',404);
+        const object=await env.MEDIA.get(key); if(!object) return text('Not found','text/plain; charset=utf-8',404);
+        const headers=new Headers(); object.writeHttpMetadata(headers); headers.set('etag',object.httpEtag); headers.set('Cache-Control','public, max-age=31536000, immutable');
+        return new Response(object.body,{headers:headers});
+      }
+      if(url.pathname==='/manifest.webmanifest') return text(MANIFEST,'application/manifest+json; charset=utf-8');
+      if(url.pathname==='/sw.js') return text(SERVICE_WORKER,'application/javascript; charset=utf-8',200,{'Service-Worker-Allowed':'/','Cache-Control':'no-cache'});
+      if(url.pathname==='/icon.svg') return text(ICON,'image/svg+xml; charset=utf-8',200,{'Cache-Control':'public, max-age=86400'});
+      if(url.pathname==='/'||url.pathname==='/index.html') return text(APP_HTML,'text/html; charset=utf-8',200,{'Cache-Control':'no-cache'});
+      return text('Not found','text/plain; charset=utf-8',404);
+    } catch(error) {
+      console.error('YouDrama request error:',error);
+      return json({error:'Terjadi kesalahan server. Silakan coba kembali.'},500);
+    }
+  }
+};
