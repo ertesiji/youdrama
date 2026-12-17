@@ -308,7 +308,9 @@
         event.preventDefault();
         const number=Number(document.getElementById('yd-episode-number').value), title=document.getElementById('yd-episode-title').value.trim(), sourceUrl=document.getElementById('yd-episode-url').value.trim(), rights=document.getElementById('yd-episode-rights').checked;
         try {
-          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'licensed_embed',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
+          const videoId=extractYouTubeId(sourceUrl);
+          if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw new Error('Gunakan URL video YouTube yang valid.');
+          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:'https://www.youtube.com/watch?v='+videoId,source_video_id:videoId,source_type:'youtube',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
           modal.remove(); openEpisodeManager(dramaId); showToast('Episode berhasil ditambahkan.', 'success');
         } catch(error){ showToast(error.message,'error'); }
       };
