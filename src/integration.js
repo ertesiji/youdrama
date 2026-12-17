@@ -17,6 +17,78 @@
   const originalSyncAdminFields = window.syncAdminFields;
   const originalOpenVideo = window.openVideoModal;
   const originalRenderFeed = window.renderCuplikanFeed;
+
+  const originalHomeRenderer = window.renderBerandaGrid;
+  function installHomeSectionStyles() {
+    if (document.getElementById('yd-home-section-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'yd-home-section-styles';
+    style.textContent = `
+      #yd-home-sections .yd-section-title{font-size:clamp(15px,1.35vw,20px);font-weight:800;color:#fff;display:flex;align-items:center;gap:9px}
+      #yd-home-sections .yd-section-title:before{content:"";width:4px;height:20px;border-radius:8px;background:#ec4899;display:inline-block}
+      #yd-home-sections .yd-section-subtitle{font-size:11px;color:#9ca3af;margin:4px 0 13px 13px}
+      #yd-home-sections .yd-rail{display:flex;gap:14px;overflow-x:auto;padding:2px 1px 12px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#3f3f46 transparent}
+      #yd-home-sections .yd-rail>article{flex:0 0 min(43%,460px);scroll-snap-align:start}
+      #yd-home-sections .yd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #yd-home-sections .yd-list{display:flex;flex-direction:column;gap:9px}
+      #yd-home-sections .yd-list>article{display:grid;grid-template-columns:116px minmax(0,1fr);min-height:88px;flex-direction:row}
+      #yd-home-sections .yd-list>article>div:first-child{height:100%;min-height:88px;aspect-ratio:auto}
+      #yd-home-sections .yd-list>article>div:first-child img{height:100%;min-height:88px;object-fit:cover}
+      #yd-home-sections .yd-list>article>div:last-child{padding:9px 11px;min-width:0}
+      #yd-home-sections .yd-list>article h3{font-size:12px;line-height:1.45}
+      #yd-home-sections .yd-section{min-width:0}
+      @media(min-width:768px){
+        #yd-home-sections .yd-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+        #yd-home-sections .yd-rail>article{flex-basis:calc((100% - 14px)/2)}
+        #yd-home-sections .yd-list>article{grid-template-columns:150px minmax(0,1fr);min-height:104px}
+        #yd-home-sections .yd-list>article>div:first-child,#yd-home-sections .yd-list>article>div:first-child img{min-height:104px}
+      }
+      @media(max-width:480px){
+        #yd-home-sections .yd-rail>article{flex-basis:82%}
+        #yd-home-sections .yd-list>article{grid-template-columns:104px minmax(0,1fr)}
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  function renderHomeSections(searchFilter) {
+    if (typeof originalHomeRenderer !== 'function') return;
+    originalHomeRenderer(searchFilter || '');
+    const source = document.getElementById('beranda-grid');
+    const host = document.getElementById('yd-home-sections');
+    if (!source || !host) return;
+    installHomeSectionStyles();
+    const cards = Array.from(source.children).filter(function(node){ return node.tagName === 'ARTICLE'; });
+    const makeSection = function(title, subtitle, layout, items) {
+      if (!items.length) return null;
+      const section = document.createElement('section');
+      section.className = 'yd-section';
+      const heading = document.createElement('h3');
+      heading.className = 'yd-section-title';
+      heading.textContent = title;
+      const note = document.createElement('p');
+      note.className = 'yd-section-subtitle';
+      note.textContent = subtitle;
+      const body = document.createElement('div');
+      body.className = layout;
+      items.forEach(function(card){ body.appendChild(card.cloneNode(true)); });
+      section.appendChild(heading);
+      section.appendChild(note);
+      section.appendChild(body);
+      return section;
+    };
+    host.innerHTML = '';
+    if (!cards.length) {
+      const empty = source.firstElementChild;
+      if (empty) host.appendChild(empty.cloneNode(true));
+      return;
+    }
+    [
+      makeSection('Sorotan Pilihan', 'Geser untuk melihat rekomendasi dari hasil pencarian saat ini.', 'yd-rail', cards.slice(0, 8)),
+      makeSection('Jelajahi Semua Drama', 'Koleksi lengkap dalam tampilan poster yang mudah dipindai.', 'yd-grid', cards),
+      makeSection('Daftar Drama', 'Tampilan ringkas untuk menemukan judul dengan cepat.', 'yd-list', cards.slice(0, 12))
+    ].filter(Boolean).forEach(function(section){ host.appendChild(section); });
+  }
+  window.renderBerandaGrid = renderHomeSections;
   const categories = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
   try { localStorage.removeItem('yt_cdrama_api_key'); localStorage.removeItem('yt_cdrama_ads'); } catch (_) {}
   if (typeof state !== 'undefined') { state.apiKey = ''; if (state.adConfig) state.adConfig.customCode = ''; }
@@ -329,10 +401,9 @@
     }
     api('/api/catalog-config').then(function(saved){
       const cfg=saved.catalogConfig||{};
-      let hasLocalQuery=false,hasLocalLayout=false;
-      try{hasLocalQuery=!!localStorage.getItem('yt_cdrama_query');hasLocalLayout=!!localStorage.getItem('yd_home_layout');}catch(_){}
+      let hasLocalQuery=false;
+      try{hasLocalQuery=!!localStorage.getItem('yt_cdrama_query');localStorage.removeItem('yd_home_layout');}catch(_){}
       state.searchQuery=hasLocalQuery?localStorage.getItem('yt_cdrama_query'):((cfg.keywords||[])[0]||'Drama China pendek Sub Indo');
-      if(!hasLocalLayout)applyHomeLayout(cfg.layout||'grid');
       window.fetchDramasFromYouTube(state.searchQuery,true);
     }).catch(function(){
       try{state.searchQuery=localStorage.getItem('yt_cdrama_query')||'Drama China pendek Sub Indo';}catch(_){state.searchQuery='Drama China pendek Sub Indo';}
