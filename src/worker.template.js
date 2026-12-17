@@ -97,7 +97,7 @@ async function api(request, env, url) {
     yt.search=new URLSearchParams({part:'snippet',maxResults:'20',q:q,type:'video',videoEmbeddable:'true',key:env.YOUTUBE_API_KEY}).toString();
     const response=await fetch(yt), data=await response.json();
     if(!response.ok||data.error) return json({error:data.error&&data.error.message?data.error.message:'YouTube API gagal.'},502);
-    return json({items:(data.items||[]).map(item=>({videoId:item.id&&item.id.videoId,title:safeText(item.snippet&&item.snippet.title),description:safeText(item.snippet&&item.snippet.description,300),thumbnail:item.snippet&&item.snippet.thumbnails&&(item.snippet.thumbnails.high||item.snippet.thumbnails.medium)?(item.snippet.thumbnails.high||item.snippet.thumbnails.medium).url:''})).filter(x=>x.videoId},200,{'Cache-Control':'private, max-age=30'});
+    return json({items:(data.items||[]).map(item=>({videoId:item.id&&item.id.videoId,title:safeText(item.snippet&&item.snippet.title),description:safeText(item.snippet&&item.snippet.description,300),thumbnail:item.snippet&&item.snippet.thumbnails&&(item.snippet.thumbnails.high||item.snippet.thumbnails.medium)?(item.snippet.thumbnails.high||item.snippet.thumbnails.medium).url:''})).filter(x=>x.videoId)},200,{'Cache-Control':'private, max-age=30'});
   }
   if(path.startsWith('/api/admin/')) {
     const admin=await adminFor(request,env); if(!admin) return json({error:'Sesi admin tidak valid. Silakan login kembali.'},401);
