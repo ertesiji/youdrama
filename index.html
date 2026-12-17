@@ -419,10 +419,64 @@
             <section id="admin-view-dramas" class="admin-view hidden max-w-5xl mx-auto space-y-6">
                 <div>
                     <h1 class="text-xl sm:text-2xl font-extrabold text-white">Manajemen Katalog Drama</h1>
-                    <p class="text-xs text-gray-400">Tambah drama manual menggunakan ID Video YouTube atau hapus dari katalog.</p>
+                    <p class="text-xs text-gray-400">Tambah drama manual, generate otomatis dari Channel YouTube, atau import banyak link sekaligus (Bulk Link).</p>
                 </div>
 
-                <div class="bg-brand-card border border-brand-pink/30 rounded-2xl p-4 sm:p-5">
+                <!-- 1. GENERATE VIDEO DARI CHANNEL YOUTUBE -->
+                <div class="bg-brand-card border border-brand-pink/40 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 class="font-bold text-sm text-white flex items-center gap-2">
+                            <i class="fa-brands fa-youtube text-red-500"></i> Generate Video dari Channel YouTube
+                        </h3>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-brand-pink/15 text-brand-pinkLight border border-brand-pink/30 font-semibold">Kategori Otomatis • Hemat Kuota</span>
+                    </div>
+                    <p class="text-[11px] text-gray-400">Tempel <code class="text-pink-300">@handle</code>, link channel, atau Channel ID (<code class="text-pink-300">UC...</code>). Pastikan YouTube API Key sudah diisi di tab <b>API & Backup</b>.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <input id="adm-channel-input" type="text" placeholder="Contoh: @NamaChannel atau https://youtube.com/@NamaChannel" class="sm:col-span-6 bg-brand-black border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-brand-pink">
+                        <input id="adm-channel-max" type="number" min="1" max="1000" value="100" title="Maksimal video (hingga 1000)" class="sm:col-span-2 bg-brand-black border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white text-center font-bold focus:outline-none focus:border-brand-pink">
+                        <button id="adm-channel-btn" onclick="adminImportFromChannel()" class="sm:col-span-4 bg-brand-pink hover:bg-brand-pinkDark text-white font-bold text-xs py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Generate dari Channel
+                        </button>
+                    </div>
+                    <label class="inline-flex items-center gap-2 text-[11px] text-gray-300 cursor-pointer">
+                        <input type="checkbox" id="adm-channel-replace" class="rounded border-white/20 bg-brand-black text-brand-pink focus:ring-brand-pink">
+                        <span>Ganti katalog lama (jika tidak dicentang, video baru akan digabungkan)</span>
+                    </label>
+                    <div class="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-[11px] text-gray-400">Default: <code class="text-pink-300">@LayarCinta107</code> &amp; <code class="text-pink-300">@1.18-tg9we</code></p>
+                        <button id="adm-sync-default-btn" onclick="loadDefaultChannelsFromYouTube(true)" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-brand-pink text-white text-[11px] font-bold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrows-rotate"></i> Sinkronkan Channel Default
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. IMPORT BULK LINK YOUTUBE -->
+                <div class="bg-brand-card border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 class="font-bold text-sm text-white flex items-center gap-2">
+                            <i class="fa-solid fa-layer-group text-brand-pink"></i> Import Bulk Link YouTube
+                        </h3>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-gray-300 font-semibold">Banyak Link Sekaligus</span>
+                    </div>
+                    <p class="text-[11px] text-gray-400">Tempel banyak link atau ID video YouTube (satu per baris). Judul & kategori akan otomatis diambil jika API Key aktif.</p>
+                    <textarea id="adm-bulk-links" rows="4" placeholder="https://www.youtube.com/watch?v=VIDEO_ID_1&#10;https://youtu.be/VIDEO_ID_2&#10;VIDEO_ID_3" class="w-full bg-brand-black border border-white/15 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-brand-pink"></textarea>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <select id="adm-bulk-cat" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-pink">
+                            <option value="AUTO">Kategori Otomatis (AI Keyword)</option>
+                            <option value="CEO & Romantis">CEO & Romantis</option>
+                            <option value="Kerajaan & Wuxia">Kerajaan & Wuxia</option>
+                            <option value="Balas Dendam">Balas Dendam</option>
+                            <option value="Sub Indo Full">Sub Indo Full</option>
+                            <option value="Fantasi">Fantasi</option>
+                        </select>
+                        <button id="adm-bulk-btn" onclick="adminImportBulkLinks()" class="bg-brand-pink hover:bg-brand-pinkDark text-white font-bold text-xs py-2 px-5 rounded-xl transition flex items-center gap-2">
+                            <i class="fa-solid fa-file-import"></i> Import Semua Link
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. TAMBAH DRAMA MANUAL (SATUAN) -->
+                <div class="bg-brand-card border border-white/10 rounded-2xl p-4 sm:p-5">
                     <h3 class="font-bold text-sm text-white mb-3 flex items-center gap-2">
                         <i class="fa-solid fa-plus-circle text-brand-pink"></i> Tambah Drama Manual
                     </h3>
@@ -638,6 +692,11 @@
          ===================================================================== -->
     <script>
         // --- 1. DATA FALLBACK ---
+        const DEFAULT_CHANNELS = [
+            'https://www.youtube.com/@LayarCinta107/videos',
+            'https://www.youtube.com/@1.18-tg9we'
+        ];
+
         const FALLBACK_DRAMAS = [
             { id: "M7lc1UVf-VE", title: "Pewaris Kaya Menyamar Jadi Kurir Demi Cinta Sejati", category: "CEO & Romantis", episodes: "Full 85 Eps", views: "2.4Jt", thumbnail: "https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg", desc: "Setelah diusir keluarga, CEO muda ini menyamar dan bertemu gadis sederhana yang menolongnya." },
             { id: "aqz-KE-bpKQ", title: "Putri Mahkota Terbuang Bangkit Menguasai Istana", category: "Kerajaan & Wuxia", episodes: "Full 90 Eps", views: "4.1Jt", thumbnail: "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg", desc: "Dikhianati selir licik, sang putri kembali dari pengasingan dengan kekuatan bela diri tak tertandingi." },
@@ -693,11 +752,12 @@
             currentTab: 'cuplikan',
             apiKey: localStorage.getItem('yt_cdrama_api_key') || '',
             searchQuery: localStorage.getItem('yt_cdrama_query') || 'Drama China Sub Indo Full Episode',
-            dramas: [...FALLBACK_DRAMAS],
+            dramas: [],
             savedIds: JSON.parse(localStorage.getItem('yt_cdrama_saved') || '[]'),
             historyIds: JSON.parse(localStorage.getItem('yt_cdrama_history') || '[]'),
             selectedCategory: 'All',
             activeModalDrama: null,
+            latestVisibleCount: 40,
             adConfig: JSON.parse(localStorage.getItem('yt_cdrama_ads') || JSON.stringify({
                 enabled: true,
                 berandaCount: 2,
@@ -709,8 +769,12 @@
         // --- 3. INISIALISASI ---
         window.addEventListener('DOMContentLoaded', () => {
             updateApiStatusUI();
-            if (state.apiKey) {
-                fetchDramasFromYouTube();
+            const cachedCatalog = JSON.parse(localStorage.getItem('yt_cdrama_custom_catalog') || '[]');
+            if (cachedCatalog.length > 0) {
+                state.dramas = cachedCatalog;
+                renderAllViews();
+            } else if (state.apiKey) {
+                loadDefaultChannelsFromYouTube(false);
             } else {
                 renderAllViews();
             }
@@ -733,18 +797,20 @@
             let searchTimeout;
             const searchInput = document.getElementById('search-input');
             const clearBtn = document.getElementById('search-clear-btn');
-            searchInput.addEventListener('input', (e) => {
-                const val = e.target.value.trim();
-                clearBtn.classList.toggle('hidden', val.length === 0);
-                clearTimeout(searchTimeout);
-                searchTimeout = setTimeout(() => {
-                    if (state.apiKey && val.length > 2) {
-                        fetchDramasFromYouTube(val + " Drama China");
-                    } else {
-                        renderBerandaGrid(val);
-                    }
-                }, 350);
-            });
+            if (searchInput) {
+                searchInput.addEventListener('input', (e) => {
+                    const val = e.target.value.trim();
+                    if (clearBtn) clearBtn.classList.toggle('hidden', val.length === 0);
+                    clearTimeout(searchTimeout);
+                    searchTimeout = setTimeout(() => {
+                        if (state.apiKey && val.length > 2) {
+                            fetchDramasFromYouTube(val + " Drama China");
+                        } else {
+                            renderBerandaGrid(val);
+                        }
+                    }, 350);
+                });
+            }
 
             // Tutup modal dengan tombol ESC
             window.addEventListener('keydown', (e) => {
@@ -758,8 +824,8 @@
 
         function clearSearch() {
             const input = document.getElementById('search-input');
-            input.value = '';
-            document.getElementById('search-clear-btn').classList.add('hidden');
+            if (input) input.value = '';
+            document.getElementById('search-clear-btn')?.classList.add('hidden');
             renderBerandaGrid('');
         }
 
@@ -787,7 +853,6 @@
         function switchTab(tabName) {
             state.currentTab = tabName;
 
-            // Sembunyikan semua halaman & reset warna tombol navigasi
             ['cuplikan', 'beranda', 'tersimpan', 'akun'].forEach(page => {
                 document.getElementById(`page-${page}`).classList.add('hidden');
                 const navBtn = document.getElementById(`nav-${page}`);
@@ -795,13 +860,15 @@
                 navBtn.classList.add('text-gray-400');
             });
 
-            // Tampilkan halaman terpilih & aktifkan warna tombol navigasi
-            document.getElementById(`page-${tabName}`).classList.remove('hidden');
-            const activeNav = document.getElementById(`nav-${tabName}`);
-            activeNav.classList.remove('text-gray-400');
-            activeNav.classList.add('text-brand-pink');
+            const targetPage = document.getElementById(`page-${tabName}`);
+            if (targetPage) targetPage.classList.remove('hidden');
 
-            // Hentikan video cuplikan saat pindah tab agar suara tidak bocor
+            const activeNav = document.getElementById(`nav-${tabName}`);
+            if (activeNav) {
+                activeNav.classList.remove('text-gray-400');
+                activeNav.classList.add('text-brand-pink');
+            }
+
             if (tabName !== 'cuplikan') {
                 document.querySelectorAll('.cuplikan-iframe').forEach(iframe => {
                     const src = iframe.src;
@@ -810,21 +877,124 @@
                         iframe.src = '';
                     }
                 });
-            } else {
-                const firstIframe = document.querySelector('.cuplikan-iframe');
-                if (firstIframe && !firstIframe.src && firstIframe.getAttribute('data-src')) {
-                    firstIframe.src = firstIframe.getAttribute('data-src');
+            }
+
+            if (tabName === 'beranda') renderBerandaGrid(document.getElementById('search-input')?.value.trim() || '');
+            if (tabName === 'tersimpan') renderSavedGrid();
+            if (tabName === 'akun') {
+                renderHistoryList();
+                updateStats();
+            }
+        }
+
+        // --- 5. YOUTUBE DATA API v3 (CHANNEL DEFAULT + PENCARIAN) ---
+        async function loadDefaultChannelsFromYouTube(forceRefresh = false) {
+            if (!state.apiKey) {
+                state.dramas = [];
+                showToast('Masukkan YouTube API Key di Dashboard Admin untuk memuat video dari channel default.', 'warning');
+                renderAllViews();
+                return;
+            }
+
+            if (!forceRefresh) {
+                const cached = JSON.parse(localStorage.getItem('yt_cdrama_custom_catalog') || '[]');
+                if (cached.length > 0) {
+                    state.dramas = cached;
+                    renderAllViews();
+                    return;
                 }
             }
 
-            if (tabName === 'tersimpan') renderSavedGrid();
-            if (tabName === 'akun') { renderHistoryList(); updateStats(); }
+            const loadingEl = document.getElementById('loading-grid');
+            const syncBtn = document.getElementById('adm-sync-default-btn');
+            const origBtnHtml = syncBtn ? syncBtn.innerHTML : '';
+            if (loadingEl) loadingEl.classList.remove('hidden');
+            if (syncBtn) {
+                syncBtn.disabled = true;
+                syncBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Menyinkronkan...`;
+            }
+
+            try {
+                let allImported = [];
+                const seenIds = new Set();
+
+                for (const chInput of DEFAULT_CHANNELS) {
+                    const parsed = parseChannelInput(chInput);
+                    const chUrl = `https://www.googleapis.com/youtube/v3/channels?part=contentDetails,snippet&${parsed.type}=${encodeURIComponent(parsed.value)}&key=${state.apiKey}`;
+                    const chRes = await fetch(chUrl);
+                    const chData = await chRes.json();
+
+                    if (chData.error) throw new Error(chData.error.message || 'Gagal membaca channel default');
+                    if (!chData.items || chData.items.length === 0) continue;
+
+                    const channelTitle = chData.items[0].snippet?.title || parsed.value;
+                    const uploadsPlaylistId = chData.items[0].contentDetails?.relatedPlaylists?.uploads;
+                    if (!uploadsPlaylistId) continue;
+
+                    let nextPageToken = '';
+                    let fetchedForChannel = 0;
+                    while (fetchedForChannel < 500 && allImported.length < 1000) {
+                        const pageParam = nextPageToken ? `&pageToken=${nextPageToken}` : '';
+                        const plUrl = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${uploadsPlaylistId}${pageParam}&key=${state.apiKey}`;
+                        const plRes = await fetch(plUrl);
+                        const plData = await plRes.json();
+
+                        if (plData.error) break;
+                        if (!plData.items || plData.items.length === 0) break;
+
+                        plData.items.forEach(item => {
+                            const vid = item.snippet?.resourceId?.videoId;
+                            const title = decodeHtml(item.snippet?.title || '');
+                            if (!vid || seenIds.has(vid) || title === 'Deleted video' || title === 'Private video') return;
+                            seenIds.add(vid);
+                            const desc = item.snippet?.description || '';
+                            allImported.push({
+                                id: vid,
+                                title,
+                                category: detectDramaCategory(title, desc),
+                                episodes: channelTitle,
+                                views: 'Channel',
+                                thumbnail: item.snippet.thumbnails?.high?.url || item.snippet.thumbnails?.medium?.url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                                desc: desc || `Video dari channel ${channelTitle}.`
+                            });
+                            fetchedForChannel++;
+                        });
+
+                        if (!plData.nextPageToken) break;
+                        nextPageToken = plData.nextPageToken;
+                    }
+                }
+
+                if (allImported.length > 0) {
+                    state.dramas = allImported.slice(0, 1000);
+                    state.latestVisibleCount = 40;
+                    persistCustomCatalog();
+                    showToast(`Berhasil memuat ${state.dramas.length} video dari channel default!`, 'success');
+                } else {
+                    showToast('Tidak ada video ditemukan dari channel default.', 'warning');
+                }
+            } catch (error) {
+                console.error('Default Channels Error:', error);
+                showToast(`Gagal memuat channel default: ${error.message}`, 'error');
+            } finally {
+                if (loadingEl) loadingEl.classList.add('hidden');
+                if (syncBtn) {
+                    syncBtn.disabled = false;
+                    syncBtn.innerHTML = origBtnHtml;
+                }
+                renderAdminDramaTable();
+                syncAdminFields();
+                renderAllViews();
+            }
         }
 
-        // --- 5. YOUTUBE DATA API v3 ---
-        async function fetchDramasFromYouTube(customQuery = null) {
+        async function fetchDramasFromYouTube(customQuery = null, maxVideos = 1000) {
+            if (!customQuery) {
+                return loadDefaultChannelsFromYouTube(true);
+            }
             if (!state.apiKey) {
-                showToast('Menggunakan katalog lokal (Mode Demo).', 'info');
+                state.dramas = [];
+                showToast('Masukkan YouTube API Key di Dashboard Admin untuk memuat video.', 'warning');
                 renderAllViews();
                 return;
             }
@@ -834,29 +1004,54 @@
             if (loadingEl) loadingEl.classList.remove('hidden');
 
             try {
-                const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=16&q=${encodeURIComponent(query)}&type=video&videoEmbeddable=true&key=${state.apiKey}`;
-                const response = await fetch(url);
-                const data = await response.json();
+                const categories = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
+                let allItems = [];
+                let nextPageToken = '';
+                let pageCount = 0;
+                const maxPages = Math.ceil(maxVideos / 50); // Maks 10 halaman x 50 = 500 video
 
-                if (data.error) throw new Error(data.error.message || 'API Key tidak valid');
+                while (allItems.length < maxVideos && pageCount < maxPages) {
+                    const pageParam = nextPageToken ? `&pageToken=${nextPageToken}` : '';
+                    const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=50&q=${encodeURIComponent(query)}&type=video&videoEmbeddable=true${pageParam}&key=${state.apiKey}`;
+                    const response = await fetch(url);
+                    const data = await response.json();
 
-                if (data.items && data.items.length > 0) {
-                    const categories = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
-                    state.dramas = data.items.map((item, idx) => ({
+                    if (data.error) throw new Error(data.error.message || 'API Key tidak valid');
+
+                    if (data.items && data.items.length > 0) {
+                        allItems = allItems.concat(data.items);
+                    }
+
+                    if (!data.nextPageToken) break;
+                    nextPageToken = data.nextPageToken;
+                    pageCount++;
+                }
+
+                // Hapus duplikat videoId & batasi maksimal 500 video
+                const seen = new Set();
+                state.dramas = allItems
+                    .filter(item => {
+                        const vid = item.id?.videoId;
+                        if (!vid || seen.has(vid)) return false;
+                        seen.add(vid);
+                        return true;
+                    })
+                    .slice(0, maxVideos)
+                    .map((item, idx) => ({
                         id: item.id.videoId,
                         title: decodeHtml(item.snippet.title),
                         category: categories[idx % categories.length],
                         episodes: "YouTube HD",
                         views: "Trending",
                         thumbnail: item.snippet.thumbnails.high?.url || item.snippet.thumbnails.medium?.url,
-                        desc: item.snippet.description || "Cuplikan dan episode penuh Drama China pilihan."
+                        desc: item.snippet.description || "Cuplikan dan episode penuh Drama China dari YouTube."
                     }));
-                    showToast(`Berhasil memuat ${state.dramas.length} video dari YouTube!`, 'success');
-                }
+
+                showToast(`Berhasil memuat ${state.dramas.length} video asli dari YouTube!`, 'success');
             } catch (error) {
                 console.error("YouTube API Error:", error);
-                showToast(`Gagal API: ${error.message}. Menggunakan data demo.`, 'error');
-                state.dramas = [...FALLBACK_DRAMAS];
+                showToast(`Gagal API YouTube: ${error.message}`, 'error');
+                state.dramas = [];
             } finally {
                 if (loadingEl) loadingEl.classList.add('hidden');
                 renderAllViews();
@@ -1107,7 +1302,10 @@
             }
 
             if (filtered.length === 0) {
-                container.innerHTML = `<div class="py-12 text-center text-gray-400 text-xs bg-brand-card rounded-2xl border border-white/10">Tidak ada drama yang cocok dengan pencarian Anda.</div>`;
+                const msg = !state.apiKey
+                    ? 'Sumber video disetel <b>khusus YouTube API</b>. Silakan masukkan YouTube Data API v3 Key Anda di <b>Akun → Dashboard Admin → API & Backup</b> untuk memuat hingga 500 video.'
+                    : 'Tidak ada video YouTube yang cocok dengan pencarian Anda.';
+                container.innerHTML = `<div class="py-12 px-4 text-center text-gray-300 text-xs bg-brand-card rounded-2xl border border-brand-pink/30 space-y-3"><p>${msg}</p>${!state.apiKey ? `<button onclick="openAdminDashboard(); switchAdminTab('settings');" class="px-5 py-2.5 rounded-full bg-brand-pink hover:bg-brand-pinkDark text-white font-bold text-xs transition shadow-lg">Masukkan API Key YouTube</button>` : ''}</div>`;
                 return;
             }
 
@@ -1136,7 +1334,9 @@
             } else {
                 // MODE MULTI-LAYOUT: Iklan native menyatu di setiap kolom sesuai frekuensi (default setiap 3 item/scroll)
                 const trendingList = filtered.slice(0, 6);
-                const latestList = [...filtered].reverse().slice(0, 8);
+                const latestAll = filtered;
+                const latestList = latestAll.slice(0, state.latestVisibleCount);
+                const hasMoreLatest = latestAll.length > state.latestVisibleCount;
                 const popularList = filtered.slice(0, 5);
                 const marathonList = filtered.slice(2, 10);
 
@@ -1231,11 +1431,18 @@
                                 <span class="w-1 h-4 bg-brand-pink rounded-full"></span>
                                 Rilis Terbaru
                             </h2>
-                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-brand-pink/15 text-brand-pinkLight border border-brand-pink/30">BARU</span>
+                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-brand-pink/15 text-brand-pinkLight border border-brand-pink/30">${latestList.length} / ${latestAll.length}</span>
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
                             ${latestHTML}
                         </div>
+                        ${hasMoreLatest ? `
+                            <div class="pt-3 text-center">
+                                <button onclick="loadMoreLatestDramas()" class="px-6 py-2.5 rounded-full bg-brand-card hover:bg-brand-pink border border-brand-pink/40 text-white text-xs font-bold transition shadow-lg active:scale-95">
+                                    Muat Lebih Banyak (+40 Video)
+                                </button>
+                            </div>
+                        ` : ''}
                     </section>
 
                     <!-- 3. KOLOM POPULER: GAYA LIST VERTIKAL -->
@@ -1267,6 +1474,11 @@
                     </section>
                 `;
             }
+        }
+
+        function loadMoreLatestDramas() {
+            state.latestVisibleCount += 40;
+            renderBerandaGrid(document.getElementById('search-input')?.value.trim() || '');
         }
 
         function renderSavedGrid() {
@@ -1478,11 +1690,11 @@
             updateApiStatusUI();
 
             if (inputKey) {
-                fetchDramasFromYouTube();
+                loadDefaultChannelsFromYouTube(true);
             } else {
-                state.dramas = [...FALLBACK_DRAMAS];
+                state.dramas = [];
                 renderAllViews();
-                showToast('API dikosongkan, kembali ke Mode Demo', 'info');
+                showToast('API Key dikosongkan. Hanya sumber YouTube yang diaktifkan.', 'info');
             }
         }
 
@@ -1561,6 +1773,219 @@
             const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
             const match = input.match(regExp);
             return match ? match[1] : input;
+        }
+
+        // Helper Deteksi Kategori Otomatis dari Judul / Deskripsi
+        function detectDramaCategory(title = '', desc = '') {
+            const text = `${title} ${desc}`.toLowerCase();
+            if (/ceo|presdir|boss|bos |nikah|suami|istri|cinta|romantis|manja|pacar|wedding|pewaris|kaya|miliarder/.test(text)) {
+                return 'CEO & Romantis';
+            }
+            if (/kerajaan|istana|wuxia|pendekar|putri|pangeran|raja|kaisar|jenderal|dinasti|bela diri|sekte|pedang|silat/.test(text)) {
+                return 'Kerajaan & Wuxia';
+            }
+            if (/dendam|balas|khianat|terlahir kembali|reborn|hancur|penyesalan|karma|dihina|musuh/.test(text)) {
+                return 'Balas Dendam';
+            }
+            if (/fantasi|siluman|rubah|dewa|sihir|masa depan|time travel|ajaib|tabib|alam|kultivasi/.test(text)) {
+                return 'Fantasi';
+            }
+            if (/sub indo|dub indo|full episode|bahasa indonesia|indosub/.test(text)) {
+                return 'Sub Indo Full';
+            }
+            const fallbackCats = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
+            return fallbackCats[Math.floor(Math.random() * fallbackCats.length)];
+        }
+
+        // Helper Parsing Input Channel YouTube (@handle, URL, atau UC...)
+        function parseChannelInput(input) {
+            const raw = input.trim();
+            if (/^UC[\w-]{22}$/.test(raw)) return { type: 'id', value: raw };
+            const idMatch = raw.match(/youtube\.com\/channel\/(UC[\w-]{22})/);
+            if (idMatch) return { type: 'id', value: idMatch[1] };
+            const handleMatch = raw.match(/youtube\.com\/@([^\/\?\s&]+)/);
+            if (handleMatch) return { type: 'forHandle', value: handleMatch[1] };
+            if (raw.startsWith('@')) return { type: 'forHandle', value: raw.slice(1) };
+            const userMatch = raw.match(/youtube\.com\/user\/([^\/\?\s&]+)/);
+            if (userMatch) return { type: 'forUsername', value: userMatch[1] };
+            return { type: 'forHandle', value: raw.replace(/^@/, '') };
+        }
+
+        // Helper Simpan & Muat Katalog Kustom ke localStorage
+        function persistCustomCatalog() {
+            try {
+                localStorage.setItem('yt_cdrama_custom_catalog', JSON.stringify(state.dramas.slice(0, 1000)));
+            } catch (e) {
+                console.warn('Gagal menyimpan cache katalog ke localStorage:', e);
+            }
+        }
+
+        // Fitur 1: Generate Semua Video dari Channel YouTube (channels.list + playlistItems.list)
+        async function adminImportFromChannel() {
+            const input = document.getElementById('adm-channel-input')?.value.trim();
+            const maxVideos = Math.max(1, Math.min(1000, parseInt(document.getElementById('adm-channel-max')?.value) || 100));
+            const replaceOld = document.getElementById('adm-channel-replace')?.checked;
+            const btn = document.getElementById('adm-channel-btn');
+
+            if (!state.apiKey) {
+                showToast('Isi YouTube API Key dulu di tab API & Backup!', 'warning');
+                switchAdminTab('settings');
+                return;
+            }
+            if (!input) {
+                showToast('Masukkan @handle, link channel, atau Channel ID!', 'warning');
+                return;
+            }
+
+            const originalBtnHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Mengambil video...`;
+
+            try {
+                const parsed = parseChannelInput(input);
+                const chUrl = `https://www.googleapis.com/youtube/v3/channels?part=contentDetails,snippet&${parsed.type}=${encodeURIComponent(parsed.value)}&key=${state.apiKey}`;
+                const chRes = await fetch(chUrl);
+                const chData = await chRes.json();
+
+                if (chData.error) throw new Error(chData.error.message || 'Gagal membaca channel');
+                if (!chData.items || chData.items.length === 0) {
+                    throw new Error('Channel tidak ditemukan. Coba gunakan @handle atau Channel ID (UC...).');
+                }
+
+                const channelTitle = chData.items[0].snippet?.title || 'YouTube Channel';
+                const uploadsPlaylistId = chData.items[0].contentDetails?.relatedPlaylists?.uploads;
+                if (!uploadsPlaylistId) throw new Error('Playlist uploads channel tidak tersedia.');
+
+                let imported = [];
+                let nextPageToken = '';
+                while (imported.length < maxVideos) {
+                    const take = Math.min(50, maxVideos - imported.length);
+                    const pageParam = nextPageToken ? `&pageToken=${nextPageToken}` : '';
+                    const plUrl = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=${take}&playlistId=${uploadsPlaylistId}${pageParam}&key=${state.apiKey}`;
+                    const plRes = await fetch(plUrl);
+                    const plData = await plRes.json();
+
+                    if (plData.error) throw new Error(plData.error.message || 'Gagal mengambil daftar video');
+                    if (!plData.items || plData.items.length === 0) break;
+
+                    plData.items.forEach(item => {
+                        const vid = item.snippet?.resourceId?.videoId;
+                        const title = decodeHtml(item.snippet?.title || '');
+                        if (!vid || title === 'Deleted video' || title === 'Private video') return;
+                        const desc = item.snippet?.description || '';
+                        imported.push({
+                            id: vid,
+                            title,
+                            category: detectDramaCategory(title, desc),
+                            episodes: channelTitle,
+                            views: 'Channel',
+                            thumbnail: item.snippet.thumbnails?.high?.url || item.snippet.thumbnails?.medium?.url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                            desc: desc || `Video dari channel ${channelTitle}.`
+                        });
+                    });
+
+                    if (!plData.nextPageToken) break;
+                    nextPageToken = plData.nextPageToken;
+                }
+
+                if (replaceOld) {
+                    state.dramas = imported;
+                } else {
+                    const existingIds = new Set(state.dramas.map(d => d.id));
+                    const uniqueNew = imported.filter(d => !existingIds.has(d.id));
+                    state.dramas = [...uniqueNew, ...state.dramas];
+                }
+
+                persistCustomCatalog();
+                renderAdminDramaTable();
+                syncAdminFields();
+                renderAllViews();
+                document.getElementById('adm-channel-input').value = '';
+                showToast(`Berhasil generate ${imported.length} video dari "${channelTitle}"!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast(`Gagal: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalBtnHtml;
+            }
+        }
+
+        // Fitur 2: Import Bulk Link YouTube (Banyak Link Sekaligus)
+        async function adminImportBulkLinks() {
+            const rawText = document.getElementById('adm-bulk-links')?.value || '';
+            const selectedCat = document.getElementById('adm-bulk-cat')?.value || 'AUTO';
+            const btn = document.getElementById('adm-bulk-btn');
+
+            const lines = rawText.split(/[\n,\s]+/).map(s => s.trim()).filter(Boolean);
+            const ids = [...new Set(lines.map(extractYouTubeId).filter(id => /^[a-zA-Z0-9_-]{11}$/.test(id)))];
+
+            if (ids.length === 0) {
+                showToast('Tidak ada link/ID YouTube yang valid ditemukan!', 'warning');
+                return;
+            }
+
+            const originalBtnHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Mengimport ${ids.length} link...`;
+
+            try {
+                let videoMetaMap = {};
+
+                // Jika API Key tersedia, ambil judul & deskripsi asli dari videos.list (sangat hemat: 1 unit per 50 video!)
+                if (state.apiKey) {
+                    for (let i = 0; i < ids.length; i += 50) {
+                        const batch = ids.slice(i, i + 50).join(',');
+                        const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${batch}&key=${state.apiKey}`);
+                        const data = await res.json();
+                        if (data.items) {
+                            data.items.forEach(item => {
+                                videoMetaMap[item.id] = {
+                                    title: decodeHtml(item.snippet?.title || ''),
+                                    desc: item.snippet?.description || '',
+                                    thumb: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.medium?.url
+                                };
+                            });
+                        }
+                    }
+                }
+
+                const existingIds = new Set(state.dramas.map(d => d.id));
+                let addedCount = 0;
+
+                ids.forEach((id, idx) => {
+                    if (existingIds.has(id)) return;
+                    const meta = videoMetaMap[id];
+                    const title = meta?.title || `Drama China YouTube #${idx + 1} (${id})`;
+                    const desc = meta?.desc || 'Diimport melalui fitur Bulk Link Admin.';
+                    const category = selectedCat === 'AUTO' ? detectDramaCategory(title, desc) : selectedCat;
+
+                    state.dramas.unshift({
+                        id,
+                        title,
+                        category,
+                        episodes: 'Bulk Import',
+                        views: 'Baru',
+                        thumbnail: meta?.thumb || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+                        desc
+                    });
+                    existingIds.add(id);
+                    addedCount++;
+                });
+
+                persistCustomCatalog();
+                renderAdminDramaTable();
+                syncAdminFields();
+                renderAllViews();
+                document.getElementById('adm-bulk-links').value = '';
+                showToast(`Berhasil mengimport ${addedCount} video dari Bulk Link!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast(`Gagal bulk import: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalBtnHtml;
+            }
         }
 
         function decodeHtml(html) {
