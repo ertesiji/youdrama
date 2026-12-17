@@ -189,8 +189,8 @@
   };
 
   window.addEventListener('DOMContentLoaded', function() {
-    const manifest = document.createElement('link'); manifest.rel = 'manifest'; manifest.href = '/manifest.webmanifest'; document.head.appendChild(manifest);
-    const icon = document.createElement('link'); icon.rel = 'icon'; icon.href = '/icon.svg'; document.head.appendChild(icon);
+    if (!document.querySelector('link[rel=\"manifest\"]')) { const manifest = document.createElement('link'); manifest.rel = 'manifest'; manifest.href = '/manifest.webmanifest'; document.head.appendChild(manifest); }
+    if (!document.querySelector('link[rel=\"icon\"]')) { const icon = document.createElement('link'); icon.rel = 'icon'; icon.href = '/icon.svg'; document.head.appendChild(icon); }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(error){ console.warn('PWA service worker:', error); });
     loadCatalog();
   });
