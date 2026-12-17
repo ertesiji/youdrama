@@ -1612,6 +1612,14 @@
                 const videoId = extractYouTubeId(drama.source_video_id || drama.id || drama.source_url || '');
                 if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) { showToast('ID video YouTube tidak valid.', 'warning'); return; }
                 const originParam = window.location.protocol.startsWith('http') ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
+                player.onload = function() {
+                    window.setTimeout(function() {
+                        try {
+                            player.contentWindow.postMessage(JSON.stringify({event:'command',func:'unMute',args:[]}), 'https://www.youtube.com');
+                            player.contentWindow.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[100]}), 'https://www.youtube.com');
+                        } catch (_) {}
+                    }, 700);
+                };
                 player.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&rel=0&controls=1&enablejsapi=1${originParam}`;
             }
 
