@@ -129,6 +129,44 @@ async function api(request, env, url) {
       const id=decodeURIComponent(match[1]); await env.DB.prepare('DELETE FROM dramas WHERE id=?').bind(id).run();
       await audit(env,admin,'drama.delete','drama',id); return json({ok:true});
     }
+    const episodeListMatch=path.match(/^\/api\/admin\/dramas\/([^/]+)\/episodes$/);
+    if(episodeListMatch && method==='GET') {
+      const dramaId=decodeURIComponent(episodeListMatch[1]);
+      const rows=await env.DB.prepare('SELECT * FROM episodes WHERE drama_id=? ORDER BY episode_number').bind(dramaId).all();
+      return json({items:rows.results});
+    }
+    if(episodeListMatch && method==='POST') {
+      const dramaId=decodeURIComponent(episodeListMatch[1]), body=await bodyJson(request);
+      const drama=await env.DB.prepare('SELECT id FROM dramas WHERE id=?').bind(dramaId).first();
+      if(!drama) return json({error:'Drama tidak ditemukan.'},404);
+      const number=Math.max(1,Math.floor(Number(body.episode_number)||0)), title=safeText(body.title,160), sourceUrl=String(body.source_url||'').trim();
+      const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
+      if(!number||!title||!sourceUrl) return json({error:'Nomor episode, judul, dan URL sumber wajib diisi.'},400);
+      let parsed; try { parsed=new URL(sourceUrl); } catch(e) { return json({error:'URL sumber tidak valid.'},400); }
+      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','archive.org','www.archive.org'];
+      if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum diizinkan.'},400);
+      const rights=body.rights_status==='verified'?'verified':'pending';
+      const status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
+      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,safeText(body.source_video_id,100),Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
+      await audit(env,admin,'episode.create','episode',id);
+      return json({ok:true,id,status,rights_status:rights},201);
+    }
+    const episodeMatch=path.match(/^\/api\/admin\/episodes\/([^/]+)$/);
+    if(episodeMatch && method==='PATCH') {
+      const id=decodeURIComponent(episodeMatch[1]), body=await bodyJson(request), old=await env.DB.prepare('SELECT * FROM episodes WHERE id=?').bind(id).first();
+      if(!old) return json({error:'Episode tidak ditemukan.'},404);
+      const rights=body.rights_status==='verified'?'verified':old.rights_status;
+      const status=body.status==='published'&&rights==='verified'?'published':(body.status||old.status);
+      await env.DB.prepare('UPDATE episodes SET rights_status=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(rights,status,id).run();
+      await audit(env,admin,'episode.update','episode',id);
+      return json({ok:true});
+    }
+    if(episodeMatch && method==='DELETE') {
+      const id=decodeURIComponent(episodeMatch[1]);
+      await env.DB.prepare('DELETE FROM episodes WHERE id=?').bind(id).run();
+      await audit(env,admin,'episode.delete','episode',id);
+      return json({ok:true});
+    }
     if(path==='/api/admin/settings' && method==='GET') {
       const row=await env.DB.prepare("SELECT value FROM settings WHERE key='adConfig'").first();
       return json({adConfig:row?JSON.parse(row.value):{enabled:true,berandaCount:2,cuplikanFreq:5,customCode:''}});
