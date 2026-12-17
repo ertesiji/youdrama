@@ -692,10 +692,7 @@
          ===================================================================== -->
     <script>
         // --- 1. DATA FALLBACK ---
-        const DEFAULT_CHANNELS = [
-            'https://www.youtube.com/@LayarCinta107/videos',
-            'https://www.youtube.com/@1.18-tg9we'
-        ];
+        const DEFAULT_CHANNELS = []; // Kanal default dikelola melalui Dashboard Admin > Katalog Demo.
 
         const FALLBACK_DRAMAS = [
             { id: "M7lc1UVf-VE", title: "Pewaris Kaya Menyamar Jadi Kurir Demi Cinta Sejati", category: "CEO & Romantis", episodes: "Full 85 Eps", views: "2.4Jt", thumbnail: "https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg", desc: "Setelah diusir keluarga, CEO muda ini menyamar dan bertemu gadis sederhana yang menolongnya." },
@@ -1566,7 +1563,7 @@
                 el.classList.toggle('player-ui-hidden', !show);
             });
             const tapShield = document.getElementById('modal-tap-shield');
-            if (tapShield) tapShield.style.pointerEvents = show ? 'none' : 'auto';
+            if (tapShield) tapShield.style.pointerEvents = 'none';
         }
 
         function scheduleHideModalUi() {
@@ -1598,11 +1595,14 @@
             document.getElementById('modal-title').textContent = drama.title;
             document.getElementById('modal-category').textContent = drama.category;
             document.getElementById('modal-desc').textContent = drama.desc || 'Cuplikan & episode pilihan Drama China.';
-            document.getElementById('modal-yt-link').href = `https://www.youtube.com/watch?v=${drama.id}`;
-
-            const originParam = window.location.protocol.startsWith('http')
-                ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
-            document.getElementById('modal-iframe').src = `https://www.youtube-nocookie.com/embed/${drama.id}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1${originParam}`;
+            const videoId = extractYouTubeId(drama.source_video_id || drama.id || drama.source_url || '');
+            if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) { showToast('ID video YouTube tidak valid.', 'warning'); return; }
+            document.getElementById('modal-yt-link').href = `https://www.youtube.com/watch?v=${videoId}`;
+            const originParam = window.location.protocol.startsWith('http') ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
+            const player = document.getElementById('modal-iframe');
+            player.referrerPolicy = 'strict-origin-when-cross-origin';
+            player.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+            player.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&rel=0&controls=1&enablejsapi=1${originParam}`;
 
             updateModalSaveButton();
             const modal = document.getElementById('video-modal');
