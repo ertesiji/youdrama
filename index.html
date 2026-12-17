@@ -542,8 +542,9 @@
 
                 <div class="bg-brand-card border border-white/10 rounded-2xl p-5 space-y-4">
                     <div>
-                        <label class="block text-xs font-bold text-white mb-1.5">YouTube Data API v3 Key</label>
-                        <input type="text" id="adm-api-key" placeholder="AIzaSyD-xxxxxxxxxxxxxxxxxxxxxxx" class="w-full bg-brand-black border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-brand-pink">
+                        <label class="block text-xs font-bold text-white mb-1.5">YouTube Data API v3</label>
+                        <p class="text-[11px] text-gray-400 mb-2">API key disimpan sebagai Secret di Cloudflare Worker, bukan di browser. Atur melalui Cloudflare → Workers & Pages → youdrama → Settings → Variables and Secrets.</p>
+                        <input type="text" id="adm-api-key" value="Dikelola aman melalui Cloudflare Worker Secrets" readonly class="w-full bg-brand-black/60 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-gray-400">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-white mb-1.5">Kata Kunci Pencarian Default</label>
