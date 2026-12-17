@@ -246,8 +246,9 @@
                 </div>
             </div>
 
-            <!-- GRID UTAMA: 3 KOLOM MOBILE, 4 KOLOM DESKTOP -->
-            <div id="yd-layout-controls" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-3"><span class="text-[10px] text-gray-500 mr-1">Tampilan</span><button data-layout="grid" class="yd-layout px-3 py-1.5 rounded-full bg-brand-pink text-white text-[10px] font-bold">Grid</button><button data-layout="carousel" class="yd-layout px-3 py-1.5 rounded-full bg-brand-card text-gray-300 text-[10px]">Carousel</button><button data-layout="list" class="yd-layout px-3 py-1.5 rounded-full bg-brand-card text-gray-300 text-[10px]">List</button><button data-layout="slider" class="yd-layout px-3 py-1.5 rounded-full bg-brand-card text-gray-300 text-[10px]">Slider</button><button data-layout="editorial" class="yd-layout px-3 py-1.5 rounded-full bg-brand-card text-gray-300 text-[10px]">Editorial</button></div>\n            <div id="beranda-grid" class="grid grid-cols-3 md:grid-cols-4 gap-2 sm:gap-4">
+            <!-- Beranda menggunakan beberapa section dengan layout independen -->
+            <div id="yd-home-sections" class="space-y-8"></div>
+            <div id="beranda-grid" class="hidden"></div>
                 <!-- Card drama akan di-generate lewat JS dengan thumbnail 16:9 -->
             </div>
         </section>
