@@ -134,8 +134,9 @@ async function api(request, env, url) {
     if(path==='/api/admin/dramas' && method==='POST') {
       const body=await bodyJson(request), title=safeText(body.title,160), category=safeText(body.category,80);
       const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
-      const sourceId=safeText(body.source_video_id,80), sourceUrl=String(body.source_url||'').trim();
+      let sourceId=safeText(body.source_video_id,80);const sourceUrl=String(body.source_url||'').trim();
       if(!title||!category||!sourceUrl) return json({error:'Judul, kategori, dan URL sumber wajib diisi.'},400);
+      if(sourceType==='youtube'){sourceId=parseYouTubeVideoId(sourceId||sourceUrl);if(!/^[A-Za-z0-9_-]{11}$/.test(sourceId))return json({error:'ID/URL video YouTube tidak valid.'},400);}
       let parsed; try{parsed=new URL(sourceUrl);}catch{return json({error:'URL sumber tidak valid.'},400);}
       const allowed=sourceType==='youtube'?['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com']:['youtube.com','www.youtube.com','youtu.be','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum masuk daftar embed yang diizinkan.'},400);
@@ -168,13 +169,15 @@ async function api(request, env, url) {
       if(!drama) return json({error:'Drama tidak ditemukan.'},404);
       const number=Math.max(1,Math.floor(Number(body.episode_number)||0)), title=safeText(body.title,160), sourceUrl=String(body.source_url||'').trim();
       const sourceType=['youtube','licensed_embed','external'].includes(body.source_type)?body.source_type:'youtube';
+      const sourceVideoId=sourceType==='youtube'?parseYouTubeVideoId(body.source_video_id||sourceUrl):safeText(body.source_video_id,100);
+      if(sourceType==='youtube'&&!/^[A-Za-z0-9_-]{11}$/.test(sourceVideoId))return json({error:'ID/URL video YouTube tidak valid.'},400);
       if(!number||!title||!sourceUrl) return json({error:'Nomor episode, judul, dan URL sumber wajib diisi.'},400);
       let parsed; try { parsed=new URL(sourceUrl); } catch(e) { return json({error:'URL sumber tidak valid.'},400); }
       const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com','player.vimeo.com','vimeo.com','archive.org','www.archive.org','dailymotion.com','www.dailymotion.com','dai.ly'];
       if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum diizinkan.'},400);
       const rights=body.rights_status==='verified'?'verified':'pending';
       const status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
-      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,safeText(body.source_video_id,100),Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
+      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,sourceVideoId,Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
       await audit(env,admin,'episode.create','episode',id);
       return json({ok:true,id,status,rights_status:rights},201);
     }
