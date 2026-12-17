@@ -1159,7 +1159,7 @@
         function playCuplikanInline(btnEl, dramaId, title) {
             const wrapper = btnEl.closest('.cuplikan-player-wrap');
             if (!wrapper) return;
-            const embedUrl = `https://www.youtube-nocookie.com/embed/${dramaId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&controls=1`;
+            const embedUrl = `https://www.youtube-nocookie.com/embed/${dramaId}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&controls=1`;
             wrapper.innerHTML = `
                 <iframe class="cuplikan-iframe w-full h-full"
                     src="${embedUrl}"
@@ -1602,7 +1602,7 @@
 
             const originParam = window.location.protocol.startsWith('http')
                 ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
-            document.getElementById('modal-iframe').src = `https://www.youtube-nocookie.com/embed/${drama.id}?autoplay=1&playsinline=1&rel=0&modestbranding=1${originParam}`;
+            document.getElementById('modal-iframe').src = `https://www.youtube-nocookie.com/embed/${drama.id}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1${originParam}`;
 
             updateModalSaveButton();
             const modal = document.getElementById('video-modal');

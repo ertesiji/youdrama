@@ -167,7 +167,7 @@
           if (!ep) return;
           const iframe = document.getElementById('modal-iframe');
           if (iframe) iframe.src = ep.source_type === 'youtube' && ep.source_video_id
-            ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ep.source_video_id) + '?autoplay=1&playsinline=1&rel=0'
+            ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ep.source_video_id) + '?autoplay=1&mute=1&playsinline=1&rel=0'
             : ep.source_url;
         };
       });
