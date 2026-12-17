@@ -8,10 +8,5 @@ binding = "DB"
 database_name = "youdrama_db"
 database_id = "681b0388-32fd-45ce-9133-4e54709bd577"
 
-# Enable R2 and create bucket youdrama-media, then uncomment:
-# [[r2_buckets]]
-# binding = "MEDIA"
-# bucket_name = "youdrama-media"
-
 [observability]
 enabled = true
