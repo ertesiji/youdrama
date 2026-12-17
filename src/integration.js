@@ -170,9 +170,10 @@
     originalRenderFeed();
     document.querySelectorAll('.snap-item').forEach(function(slide,index) {
       const drama = state.dramas[index], iframe = slide.querySelector('.cuplikan-iframe');
-      if (drama && iframe && drama.source_type && drama.source_type !== 'youtube') {
-        iframe.setAttribute('data-src', drama.source_url);
-        if (index < 2) iframe.src = drama.source_url;
+      if (drama && iframe && drama.source_type === 'youtube' && drama.source_video_id) {
+        const embed='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(drama.source_video_id)+'?autoplay=1&playsinline=1&rel=0';
+        iframe.setAttribute('data-src', embed);
+        if (index < 2) iframe.src = embed;
       }
     });
   };
@@ -181,8 +182,8 @@
     const grid = document.querySelector('#admin-view-dramas .grid');
     if (!grid || document.getElementById('adm-source-type')) return;
     grid.insertAdjacentHTML('beforeend',
-      '<select id="adm-source-type" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white"><option value="youtube">YouTube</option><option value="licensed_embed">Embed berlisensi</option><option value="external">Sumber eksternal berizin</option></select>' +
-      '<input id="adm-source-url" type="url" placeholder="URL video/embed berizin" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
+      '<input id="adm-source-type" type="hidden" value="youtube">' +
+      '<input id="adm-source-url" type="url" placeholder="URL video YouTube (watch / youtu.be / shorts)" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
       '<input id="adm-poster-url" type="url" placeholder="URL poster/thumbnail HTTPS (opsional)" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
       '<label class="sm:col-span-2 lg:col-span-4 flex items-start gap-2 text-[11px] text-gray-300"><input id="adm-rights-confirm" type="checkbox" class="mt-0.5 accent-pink-500"><span>Saya memastikan memiliki hak/izin untuk menayangkan video ini atau sumber menyediakan embed resmi.</span></label>' +
       '<p class="sm:col-span-2 lg:col-span-4 text-[10px] text-amber-300">Video yang belum dikonfirmasi hak tayangnya disimpan sebagai draft dan tidak tampil ke publik.</p>');
@@ -277,7 +278,7 @@
       const result = await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes');
       const modal = document.createElement('div');
       modal.className = 'fixed inset-0 z-[115] bg-black/85 flex items-center justify-center p-3';
-      modal.innerHTML = '<div class="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-brand-card border border-brand-pink/40 rounded-2xl p-5 space-y-4"><div class="flex justify-between items-center"><h3 class="font-bold text-white">Kelola Episode</h3><button id="yd-episode-close" class="text-gray-300">✕</button></div><div id="yd-episode-list" class="space-y-2"></div><form id="yd-episode-form" class="space-y-2 border-t border-white/10 pt-4"><input id="yd-episode-number" type="number" min="1" required placeholder="Nomor episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-title" required placeholder="Judul episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-url" type="url" required placeholder="URL video/embed HTTPS" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><label class="flex gap-2 text-xs text-gray-300"><input id="yd-episode-rights" type="checkbox"> Saya memiliki hak/izin tayang</label><button class="w-full bg-brand-pink rounded-lg p-2 text-white text-sm font-bold">Tambah Episode</button></form></div>';
+      modal.innerHTML = '<div class="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-brand-card border border-brand-pink/40 rounded-2xl p-5 space-y-4"><div class="flex justify-between items-center"><h3 class="font-bold text-white">Kelola Episode</h3><button id="yd-episode-close" class="text-gray-300">✕</button></div><div id="yd-episode-list" class="space-y-2"></div><form id="yd-episode-form" class="space-y-2 border-t border-white/10 pt-4"><input id="yd-episode-number" type="number" min="1" required placeholder="Nomor episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-title" required placeholder="Judul episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-url" type="url" required placeholder="URL video YouTube (watch / youtu.be / shorts)" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><label class="flex gap-2 text-xs text-gray-300"><input id="yd-episode-rights" type="checkbox"> Saya memiliki hak/izin tayang</label><button class="w-full bg-brand-pink rounded-lg p-2 text-white text-sm font-bold">Tambah Episode</button></form></div>';
       document.body.appendChild(modal);
       document.getElementById('yd-episode-close').onclick = function(){ modal.remove(); };
       const list = document.getElementById('yd-episode-list');
@@ -295,7 +296,7 @@
         event.preventDefault();
         const number=Number(document.getElementById('yd-episode-number').value), title=document.getElementById('yd-episode-title').value.trim(), sourceUrl=document.getElementById('yd-episode-url').value.trim(), rights=document.getElementById('yd-episode-rights').checked;
         try {
-          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'licensed_embed',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
+          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'youtube',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
           modal.remove(); openEpisodeManager(dramaId); showToast('Episode berhasil ditambahkan.', 'success');
         } catch(error){ showToast(error.message,'error'); }
       };
