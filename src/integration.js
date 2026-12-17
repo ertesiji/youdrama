@@ -38,7 +38,7 @@
     } catch (error) { console.warn('API belum siap; katalog demo tetap digunakan.', error); }
   }
 
-  window.fetchDramasFromYouTube = async function(customQuery) {
+  window.fetchDramasFromYouTube = async function(customQuery, silent) {
     const query = customQuery || (document.getElementById('search-input') && document.getElementById('search-input').value) || 'Drama China pendek';
     const loading = document.getElementById('loading-grid');
     if (loading) loading.classList.remove('hidden');
@@ -53,8 +53,8 @@
       });
       if (items.length) state.dramas = items;
       renderAllViews();
-      showToast('Hasil pencarian YouTube berhasil dimuat.', 'success');
-    } catch (error) { showToast(error.message, 'warning'); await loadCatalog(); }
+      if (!silent) showToast('Hasil pencarian YouTube berhasil dimuat.', 'success');
+    } catch (error) { if (!silent) showToast(error.message, 'warning'); await loadCatalog(); }
     finally { if (loading) loading.classList.add('hidden'); }
   };
 
@@ -305,6 +305,7 @@
         }, 450);
       });
     }
-    loadCatalog();
+    try { state.searchQuery = localStorage.getItem('yt_cdrama_query') || 'Drama China pendek Sub Indo'; } catch (_) { state.searchQuery = 'Drama China pendek Sub Indo'; }
+    window.fetchDramasFromYouTube(state.searchQuery, true);
   });
 })();
