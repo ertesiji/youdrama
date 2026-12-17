@@ -124,11 +124,12 @@
       const usedDemo=!!result.fallback;
       if(items.length) state.dramas=items;
       renderAllViews();
+      openSharedDramaFromUrl();
       const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent=usedDemo?'Katalog Demo • '+items.length+' video':items.length+' hasil • '+(result.providers||[]).join(', ');
       if(!silent)showToast(usedDemo?'API gagal/kuota habis. Katalog Demo ditampilkan.':items.length+' hasil ditemukan.',items.length?'success':'warning');
       if(result.errors&&result.errors.length)console.warn('Provider search:',result.errors);
     } catch(error){
-      try{const demo=await api('/api/demo-catalog');const items=(demo.items||[]).map(function(item){const id=clean(item.videoId||item.source_video_id||item.id);return {id,title:clean(item.title),category:clean(item.category||categories[0]),episodes:clean(item.channelTitle||'Katalog Demo'),views:'Katalog Demo',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+encodeURIComponent(id),source_video_id:id};}).filter(function(x){return x.id;});if(items.length){state.dramas=items;renderAllViews();const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent='Katalog Demo • '+items.length+' video';if(!silent)showToast('API gagal. Katalog Demo ditampilkan.','warning');}else{if(!silent)showToast(error.message,'warning');await loadCatalog();}}catch(_){if(!silent)showToast(error.message,'warning');await loadCatalog();}
+      try{const demo=await api('/api/demo-catalog');const items=(demo.items||[]).map(function(item){const id=clean(item.videoId||item.source_video_id||item.id);return {id,title:clean(item.title),category:clean(item.category||categories[0]),episodes:clean(item.channelTitle||'Katalog Demo'),views:'Katalog Demo',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:'youtube',source_url:'https://www.youtube.com/watch?v='+encodeURIComponent(id),source_video_id:id};}).filter(function(x){return x.id;});if(items.length){state.dramas=items;renderAllViews();openSharedDramaFromUrl();const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent='Katalog Demo • '+items.length+' video';if(!silent)showToast('API gagal. Katalog Demo ditampilkan.','warning');}else{if(!silent)showToast(error.message,'warning');await loadCatalog();}}catch(_){if(!silent)showToast(error.message,'warning');await loadCatalog();}
     }
     finally{if(loading)loading.classList.add('hidden');}
   };
@@ -139,17 +140,24 @@
     const videoId=drama&&(drama.source_video_id||extractYouTubeId(drama.id||drama.source_url||''));
     if(drama&&drama.source_type==='youtube'&&/^[A-Za-z0-9_-]{11}$/.test(videoId)){
       originalOpenVideo(videoId);
-      const iframe=document.getElementById('modal-iframe');if(iframe){iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';iframe.src=youtubeEmbedUrl(videoId);}
-      const link=document.getElementById('modal-yt-link');if(link)link.href='https://www.youtube.com/watch?v='+encodeURIComponent(videoId);
+      const iframe=document.getElementById('modal-iframe');if(iframe){iframe.loading='eager';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';}
     }else{originalOpenVideo(dramaId);}
     if (drama) loadPublicEpisodes(drama);
     if (drama && drama.source_type && drama.source_type !== 'youtube') {
       const iframe = document.getElementById('modal-iframe');
       if (iframe) iframe.src = drama.source_url;
-      const link = document.getElementById('modal-yt-link');
-      if (link) link.href = drama.source_url;
     }
   };
+  function openSharedDramaFromUrl() {
+    if (window.__ydAutoWatchHandled) return;
+    const id = new URLSearchParams(window.location.search).get('watch');
+    if (!id) return;
+    const drama = state.dramas.find(function(item){ return item.id === id || item.source_video_id === id; });
+    if (!drama) return;
+    window.__ydAutoWatchHandled = true;
+    window.openVideoModal(drama.id);
+  }
+
   async function loadPublicEpisodes(drama) {
     const desc = document.getElementById('modal-desc');
     if (!desc || !drama || !drama.recordId) return;
