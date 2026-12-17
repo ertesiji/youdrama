@@ -116,10 +116,10 @@
     const query = customQuery || (document.getElementById('search-input') && document.getElementById('search-input').value) || state.searchQuery || 'Drama China pendek';
     const loading = document.getElementById('loading-grid'); if (loading) loading.classList.remove('hidden');
     try {
-      let cfg={sources:['youtube','dailymotion','archive']};
+      let cfg={sources:['youtube']};
       try { const saved=await api('/api/catalog-config'); cfg=saved.catalogConfig||cfg; } catch(_){}
       const result=await api('/api/discover?q='+encodeURIComponent(query)+'&sources='+encodeURIComponent((cfg.sources||[]).join(',')));
-      const items=(result.items||[]).map(function(item,index){return {id:clean(item.id),title:clean(item.title),category:clean(item.category||categories[index%categories.length]),episodes:item.provider||'Sumber eksternal',views:item.year||'Hasil pencarian',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:item.source_type,source_url:item.source_url,source_video_id:item.source_type==='youtube'?item.videoId:''};});
+      const items=(result.items||[]).map(function(item,index){return {id:clean(item.videoId),title:clean(item.title),category:clean(item.category||categories[index%categories.length]),episodes:item.provider||'Sumber eksternal',views:item.year||'Hasil pencarian',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:item.source_type,source_url:item.source_url,source_video_id:item.source_type==='youtube'?item.videoId:''};});
       if(items.length) state.dramas=items;
       renderAllViews();
       const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent=items.length+' hasil • '+(result.providers||[]).join(', ');
@@ -134,12 +134,6 @@
     const drama = state.dramas.find(function(item){ return item.id === dramaId; });
     originalOpenVideo(dramaId);
     if (drama) loadPublicEpisodes(drama);
-    if (drama && drama.source_type && drama.source_type !== 'youtube') {
-      const iframe = document.getElementById('modal-iframe');
-      if (iframe) iframe.src = drama.source_url;
-      const link = document.getElementById('modal-yt-link');
-      if (link) link.href = drama.source_url;
-    }
   };
   async function loadPublicEpisodes(drama) {
     const desc = document.getElementById('modal-desc');
