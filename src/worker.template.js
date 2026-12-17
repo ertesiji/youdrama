@@ -114,7 +114,8 @@ async function api(request, env, url) {
     if(sources.includes('archive'))tasks.push((async()=>{const u=new URL('https://archive.org/advancedsearch.php');u.search=new URLSearchParams({q:'('+q.replace(/[+]/g,' ')+') AND mediatype:(movies)',fl:'identifier,title,description',rows:'30',page:'1',output:'json'});const r=await fetch(u),d=await r.json();return(d.response?.docs||[]).map(x=>({id:'ia_'+x.identifier,title:safeText(x.title,180),description:safeText(x.description,400),thumbnail:'https://archive.org/services/img/'+encodeURIComponent(x.identifier),provider:'Internet Archive',source_type:'external',source_url:'https://archive.org/details/'+encodeURIComponent(x.identifier),category:'Film & FTV'}));})());
     const settled=await Promise.allSettled(tasks),items=[],errors=[];for(const result of settled){if(result.status==='fulfilled')items.push(...result.value);else errors.push(String(result.reason?.message||'Provider gagal'));}
     const unique=Array.from(new Map(items.filter(x=>x.title).map(x=>[x.id,x])).values());
-    if(unique.length)return json({items:unique,providers:sources,errors,meta:{count:unique.length}},200,{'Cache-Control':'private, max-age=60'});
+    const youtubeUnavailable=errors.some(error=>/youtube|quota|YOUTUBE_API_KEY/i.test(error));
+    if(unique.length&&!youtubeUnavailable)return json({items:unique,providers:sources,errors,meta:{count:unique.length}},200,{'Cache-Control':'private, max-age=60'});
     const demo=await readDemoCatalog(env);return json({items:demo,providers:sources,errors,fallback:true,meta:{count:demo.length}},200,{'Cache-Control':'private, max-age=30'});
   }
   if(path==='/api/youtube/search' && method==='GET') {
