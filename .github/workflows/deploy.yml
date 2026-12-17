@@ -1,32 +1,70 @@
-name: Deploy YouDrama to Cloudflare Workers
+name: YouDrama CI and Cloudflare Deploy
+
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
-  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youdrama-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  validate:
+    name: Build and validate Worker
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check Cloudflare deployment secret
-        id: cloudflare-token
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --package-lock=false
+      - name: Build Worker bundle
+        run: npm run build
+      - name: Check generated JavaScript syntax
+        run: node --check dist/worker.js
+      - name: Protect production Worker and D1 configuration
         run: |
-          if [ -n "$CF_TOKEN" ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "CLOUDFLARE_API_TOKEN is not configured; build validation only."
-          fi
-      - run: npm install
-      - run: npm run build
-      - name: Deploy Worker
-        if: steps.cloudflare-token.outputs.available == 'true'
-        run: npx wrangler deploy
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { strict as assert } from 'node:assert';
+          const config = readFileSync('wrangler.toml', 'utf8');
+          assert.match(config, /^name\s*=\s*["']youdrama["']\s*$/m, 'Worker name must remain youdrama');
+          assert.match(config, /^main\s*=\s*["']dist\/worker\.js["']\s*$/m, 'Worker entry point changed unexpectedly');
+          assert.match(config, /^binding\s*=\s*["']DB["']\s*$/m, 'D1 binding DB is required');
+          assert.match(config, /^database_name\s*=\s*["']youdrama_db["']\s*$/m, 'Production D1 database name changed');
+          assert.match(config, /^database_id\s*=\s*["']681b0388-32fd-45ce-9133-4e54709bd577["']\s*$/m, 'Production D1 database ID changed');
+          console.log('Worker and production D1 configuration checks passed.');
+          NODE
+
+  deploy:
+    name: Deploy production Worker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --package-lock=false
+      - name: Build Worker bundle
+        run: npm run build
+      - name: Deploy existing YouDrama Worker
+        run: npx wrangler deploy --config wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 6ac51ba3dc2221c91f11e54e6a4c9dd3
