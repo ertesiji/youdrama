@@ -116,10 +116,10 @@
     const query = customQuery || (document.getElementById('search-input') && document.getElementById('search-input').value) || state.searchQuery || 'Drama China pendek';
     const loading = document.getElementById('loading-grid'); if (loading) loading.classList.remove('hidden');
     try {
-      let cfg={sources:['youtube','dailymotion','archive','tmdb']};
+      let cfg={sources:['youtube']};
       try { const saved=await api('/api/catalog-config'); cfg=saved.catalogConfig||cfg; } catch(_){}
       const result=await api('/api/discover?q='+encodeURIComponent(query)+'&sources='+encodeURIComponent((cfg.sources||[]).join(',')));
-      const items=(result.items||[]).map(function(item,index){return {id:clean(item.id),title:clean(item.title),category:clean(item.category||categories[index%categories.length]),episodes:item.provider||'Sumber eksternal',views:item.year||'Hasil pencarian',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:item.source_type,source_url:item.source_url,source_video_id:item.source_type==='youtube'?item.videoId:''};});
+      const items=(result.items||[]).map(function(item,index){return {id:clean(item.videoId),title:clean(item.title),category:clean(item.category||categories[index%categories.length]),episodes:item.provider||'Sumber eksternal',views:item.year||'Hasil pencarian',thumbnail:item.thumbnail||'',desc:clean(item.description),source_type:item.source_type,source_url:item.source_url,source_video_id:item.source_type==='youtube'?item.videoId:''};});
       if(items.length) state.dramas=items;
       renderAllViews();
       const badge=document.getElementById('api-badge-clips');if(badge)badge.textContent=items.length+' hasil • '+(result.providers||[]).join(', ');
@@ -132,15 +132,8 @@
 
   window.openVideoModal = function(dramaId) {
     const drama = state.dramas.find(function(item){ return item.id === dramaId; });
-    if (drama && drama.source_type === 'metadata') { showToast('Ini hasil metadata TMDB, bukan tautan video. Cari sumber streaming resmi atau tambahkan URL berizin melalui admin.', 'warning'); return; }
     originalOpenVideo(dramaId);
     if (drama) loadPublicEpisodes(drama);
-    if (drama && drama.source_type && drama.source_type !== 'youtube') {
-      const iframe = document.getElementById('modal-iframe');
-      if (iframe) iframe.src = drama.source_url;
-      const link = document.getElementById('modal-yt-link');
-      if (link) link.href = drama.source_url;
-    }
   };
   async function loadPublicEpisodes(drama) {
     const desc = document.getElementById('modal-desc');
@@ -177,9 +170,10 @@
     originalRenderFeed();
     document.querySelectorAll('.snap-item').forEach(function(slide,index) {
       const drama = state.dramas[index], iframe = slide.querySelector('.cuplikan-iframe');
-      if (drama && iframe && drama.source_type && drama.source_type !== 'youtube') {
-        iframe.setAttribute('data-src', drama.source_url);
-        if (index < 2) iframe.src = drama.source_url;
+      if (drama && iframe && drama.source_type === 'youtube' && drama.source_video_id) {
+        const embed='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(drama.source_video_id)+'?autoplay=1&playsinline=1&rel=0';
+        iframe.setAttribute('data-src', embed);
+        if (index < 2) iframe.src = embed;
       }
     });
   };
@@ -188,8 +182,8 @@
     const grid = document.querySelector('#admin-view-dramas .grid');
     if (!grid || document.getElementById('adm-source-type')) return;
     grid.insertAdjacentHTML('beforeend',
-      '<select id="adm-source-type" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white"><option value="youtube">YouTube</option><option value="licensed_embed">Embed berlisensi</option><option value="external">Sumber eksternal berizin</option></select>' +
-      '<input id="adm-source-url" type="url" placeholder="URL video/embed berizin" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
+      '<input id="adm-source-type" type="hidden" value="youtube">' +
+      '<input id="adm-source-url" type="url" placeholder="URL video YouTube (watch / youtu.be / shorts)" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
       '<input id="adm-poster-url" type="url" placeholder="URL poster/thumbnail HTTPS (opsional)" class="bg-brand-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white">' +
       '<label class="sm:col-span-2 lg:col-span-4 flex items-start gap-2 text-[11px] text-gray-300"><input id="adm-rights-confirm" type="checkbox" class="mt-0.5 accent-pink-500"><span>Saya memastikan memiliki hak/izin untuk menayangkan video ini atau sumber menyediakan embed resmi.</span></label>' +
       '<p class="sm:col-span-2 lg:col-span-4 text-[10px] text-amber-300">Video yang belum dikonfirmasi hak tayangnya disimpan sebagai draft dan tidak tampil ke publik.</p>');
@@ -284,7 +278,7 @@
       const result = await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes');
       const modal = document.createElement('div');
       modal.className = 'fixed inset-0 z-[115] bg-black/85 flex items-center justify-center p-3';
-      modal.innerHTML = '<div class="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-brand-card border border-brand-pink/40 rounded-2xl p-5 space-y-4"><div class="flex justify-between items-center"><h3 class="font-bold text-white">Kelola Episode</h3><button id="yd-episode-close" class="text-gray-300">✕</button></div><div id="yd-episode-list" class="space-y-2"></div><form id="yd-episode-form" class="space-y-2 border-t border-white/10 pt-4"><input id="yd-episode-number" type="number" min="1" required placeholder="Nomor episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-title" required placeholder="Judul episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-url" type="url" required placeholder="URL video/embed HTTPS" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><label class="flex gap-2 text-xs text-gray-300"><input id="yd-episode-rights" type="checkbox"> Saya memiliki hak/izin tayang</label><button class="w-full bg-brand-pink rounded-lg p-2 text-white text-sm font-bold">Tambah Episode</button></form></div>';
+      modal.innerHTML = '<div class="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-brand-card border border-brand-pink/40 rounded-2xl p-5 space-y-4"><div class="flex justify-between items-center"><h3 class="font-bold text-white">Kelola Episode</h3><button id="yd-episode-close" class="text-gray-300">✕</button></div><div id="yd-episode-list" class="space-y-2"></div><form id="yd-episode-form" class="space-y-2 border-t border-white/10 pt-4"><input id="yd-episode-number" type="number" min="1" required placeholder="Nomor episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-title" required placeholder="Judul episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-url" type="url" required placeholder="URL video YouTube (watch / youtu.be / shorts)" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><label class="flex gap-2 text-xs text-gray-300"><input id="yd-episode-rights" type="checkbox"> Saya memiliki hak/izin tayang</label><button class="w-full bg-brand-pink rounded-lg p-2 text-white text-sm font-bold">Tambah Episode</button></form></div>';
       document.body.appendChild(modal);
       document.getElementById('yd-episode-close').onclick = function(){ modal.remove(); };
       const list = document.getElementById('yd-episode-list');
@@ -302,7 +296,7 @@
         event.preventDefault();
         const number=Number(document.getElementById('yd-episode-number').value), title=document.getElementById('yd-episode-title').value.trim(), sourceUrl=document.getElementById('yd-episode-url').value.trim(), rights=document.getElementById('yd-episode-rights').checked;
         try {
-          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'licensed_embed',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
+          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'youtube',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
           modal.remove(); openEpisodeManager(dramaId); showToast('Episode berhasil ditambahkan.', 'success');
         } catch(error){ showToast(error.message,'error'); }
       };
@@ -350,18 +344,18 @@
       host.querySelector('#yd-keywords').value=(c.keywords||[]).join('\n');
       host.querySelector('#yd-layout').value=c.layout||'grid';
       host.querySelector('#yd-target').value=c.target||1000;
-      host.querySelectorAll('[data-source]').forEach(x=>x.checked=(c.sources||[]).includes(x.dataset.source));
+      host.querySelectorAll('[data-source]').forEach(x=>x.checked=x.dataset.source==='youtube');
     }catch(e){showToast(e.message,'error');}
   }
   window.saveCatalogAdminSettings=async function(){
     const host=document.getElementById('yd-catalog-settings');
-    const cfg={keywords:host.querySelector('#yd-keywords').value.split(/\n|,/).map(x=>x.trim()).filter(Boolean),layout:host.querySelector('#yd-layout').value,target:Number(host.querySelector('#yd-target').value),sources:Array.from(host.querySelectorAll('[data-source]:checked')).map(x=>x.dataset.source)};
+    const cfg={keywords:host.querySelector('#yd-keywords').value.split(/\n|,/).map(x=>x.trim()).filter(Boolean),layout:host.querySelector('#yd-layout').value,target:Number(host.querySelector('#yd-target').value),sources:['youtube']};
     try{await api('/api/admin/settings/catalog',{method:'PUT',body:JSON.stringify({catalogConfig:cfg})});state.searchQuery=cfg.keywords[0]||'Drama China Sub Indo';showToast('Pengaturan katalog tersimpan.','success');window.fetchDramasFromYouTube(state.searchQuery,true);}catch(e){showToast(e.message,'error');}
   };
   function addCatalogAdminSettings(){
     const section=document.getElementById('admin-view-settings');if(!section||document.getElementById('yd-catalog-settings'))return;
     const host=document.createElement('div');host.id='yd-catalog-settings';host.className='bg-brand-card border border-white/10 rounded-2xl p-5 space-y-4';
-    host.innerHTML='<div><h3 class="font-bold text-white">Mesin Katalog Global</h3><p class="text-xs text-gray-400 mt-1">Kelola hingga 1.000 item katalog, keyword, sumber metadata/video dan gaya beranda.</p></div><label class="block text-xs text-white">Keyword pencarian (satu per baris)<textarea id="yd-keywords" rows="5" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-sm text-white" placeholder="Drama China Sub Indo\nFTV Indonesia full movie"></textarea></label><div class="grid sm:grid-cols-2 gap-3"><label class="text-xs text-white">Target katalog<input id="yd-target" type="number" min="100" max="1000" value="1000" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"></label><label class="text-xs text-white">Tampilan beranda<select id="yd-layout" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"><option value="grid">Grid</option><option value="carousel">Carousel</option><option value="list">List</option><option value="slider">Slider</option><option value="editorial">Editorial</option></select></label></div><div class="grid grid-cols-2 gap-2 text-xs text-gray-200"><label><input data-source="youtube" type="checkbox" checked> YouTube</label><label><input data-source="dailymotion" type="checkbox" checked> Dailymotion</label><label><input data-source="archive" type="checkbox" checked> Internet Archive</label><label><input data-source="tmdb" type="checkbox" checked> TMDB metadata</label></div><p class="text-[10px] text-amber-300">TMDB hanya menyediakan metadata/poster, bukan hak streaming. Tambahkan Secret TMDB_API_KEY di Cloudflare untuk mengaktifkannya.</p><button onclick="saveCatalogAdminSettings()" class="px-5 py-2.5 rounded-xl bg-brand-pink text-white text-xs font-bold">Simpan Pengaturan Katalog</button>';
+    host.innerHTML='<div><h3 class="font-bold text-white">Mesin Katalog Global</h3><p class="text-xs text-gray-400 mt-1">Kelola hingga 1.000 item katalog, keyword YouTube dan gaya beranda.</p></div><label class="block text-xs text-white">Keyword pencarian (satu per baris)<textarea id="yd-keywords" rows="5" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-sm text-white" placeholder="Drama China Sub Indo\nFTV Indonesia full movie"></textarea></label><div class="grid sm:grid-cols-2 gap-3"><label class="text-xs text-white">Target katalog<input id="yd-target" type="number" min="100" max="1000" value="1000" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"></label><label class="text-xs text-white">Tampilan beranda<select id="yd-layout" class="mt-2 w-full bg-brand-black border border-white/15 rounded-xl p-3 text-white"><option value="grid">Grid</option><option value="carousel">Carousel</option><option value="list">List</option><option value="slider">Slider</option><option value="editorial">Editorial</option></select></label></div><div class="grid grid-cols-2 gap-2 text-xs text-gray-200"><label><input data-source="youtube" type="checkbox" checked> YouTube</label></div><button onclick="saveCatalogAdminSettings()" class="px-5 py-2.5 rounded-xl bg-brand-pink text-white text-xs font-bold">Simpan Pengaturan Katalog</button>';
     section.appendChild(host);loadCatalogAdminSettings();
   }
 
