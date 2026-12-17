@@ -10,6 +10,7 @@ const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).repl
 const randomToken = (n) => { const bytes = new Uint8Array(n || 32); crypto.getRandomValues(bytes); return b64url(bytes); };
 const sha256 = async value => b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 const safeText = (v, max) => String(v == null ? '' : v).replace(/[<>"']/g, '').replace(new RegExp(String.fromCharCode(96), 'g'), '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max || 500);
+const youtubeVideoId = value => { try { const u=new URL(String(value||'')); const host=u.hostname.toLowerCase(); if(!['youtube.com','www.youtube.com','m.youtube.com','youtu.be','www.youtube-nocookie.com','youtube-nocookie.com'].includes(host)) return ''; let id=u.searchParams.get('v')||''; if(host==='youtu.be') id=u.pathname.split('/').filter(Boolean)[0]||''; if(!id && /^\/(embed|shorts|live)\//.test(u.pathname)) id=u.pathname.split('/')[2]||''; return /^[A-Za-z0-9_-]{11}$/.test(id)?id:''; } catch(_) { return ''; } };
 const COOKIE = '__Host-youdrama_session';
 const setCookie = token => COOKIE + '=' + (token || '') + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + (token ? '604800' : '0');
 const getCookie = request => (request.headers.get('Cookie') || '').split(';').map(v => v.trim()).find(v => v.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1) || '';
@@ -121,11 +122,9 @@ async function api(request, env, url) {
     if(path==='/api/admin/dramas' && method==='POST') {
       const body=await bodyJson(request), title=safeText(body.title,160), category=safeText(body.category,80);
       const sourceType='youtube';
-      const sourceId=safeText(body.source_video_id,80), sourceUrl=String(body.source_url||'').trim();
-      if(!title||!category||!sourceUrl) return json({error:'Judul, kategori, dan URL sumber wajib diisi.'},400);
-      let parsed; try{parsed=new URL(sourceUrl);}catch{return json({error:'URL sumber tidak valid.'},400);}
-      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com'];
-      if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum masuk daftar embed yang diizinkan.'},400);
+      const sourceUrlInput=String(body.source_url||'').trim(), sourceId=youtubeVideoId(body.source_video_id)||youtubeVideoId(sourceUrlInput);
+      if(!title||!category||!sourceId) return json({error:'Judul, kategori, dan URL/ID video YouTube yang valid wajib diisi.'},400);
+      const sourceUrl='https://www.youtube.com/watch?v='+sourceId;
       const rights=body.rights_status==='verified'?'verified':'pending', status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
       await env.DB.prepare('INSERT INTO dramas(id,title,category,synopsis,poster_url,source_type,source_url,source_video_id,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,title,category,safeText(body.synopsis,2000),safeText(body.poster_url,500),sourceType,sourceUrl,sourceId,rights,status).run();
       await audit(env,admin,'drama.create','drama',id); return json({ok:true,id,status,rights_status:rights},201);
@@ -153,15 +152,13 @@ async function api(request, env, url) {
       const dramaId=decodeURIComponent(episodeListMatch[1]), body=await bodyJson(request);
       const drama=await env.DB.prepare('SELECT id FROM dramas WHERE id=?').bind(dramaId).first();
       if(!drama) return json({error:'Drama tidak ditemukan.'},404);
-      const number=Math.max(1,Math.floor(Number(body.episode_number)||0)), title=safeText(body.title,160), sourceUrl=String(body.source_url||'').trim();
+      const number=Math.max(1,Math.floor(Number(body.episode_number)||0)), title=safeText(body.title,160), sourceUrlInput=String(body.source_url||'').trim(), sourceId=youtubeVideoId(body.source_video_id)||youtubeVideoId(sourceUrlInput);
       const sourceType='youtube';
-      if(!number||!title||!sourceUrl) return json({error:'Nomor episode, judul, dan URL sumber wajib diisi.'},400);
-      let parsed; try { parsed=new URL(sourceUrl); } catch(e) { return json({error:'URL sumber tidak valid.'},400); }
-      const allowed=['youtube.com','www.youtube.com','youtu.be','youtube-nocookie.com','www.youtube-nocookie.com'];
-      if(parsed.protocol!=='https:'||!allowed.includes(parsed.hostname)) return json({error:'Domain sumber belum diizinkan.'},400);
+      if(!number||!title||!sourceId) return json({error:'Nomor, judul, dan URL video YouTube yang valid wajib diisi.'},400);
+      const sourceUrl='https://www.youtube.com/watch?v='+sourceId;
       const rights=body.rights_status==='verified'?'verified':'pending';
       const status=rights==='verified'&&body.status==='published'?'published':'draft', id=crypto.randomUUID();
-      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,safeText(body.source_video_id,100),Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
+      await env.DB.prepare('INSERT INTO episodes(id,drama_id,episode_number,title,synopsis,source_type,source_url,source_video_id,duration_seconds,rights_status,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,dramaId,number,title,safeText(body.synopsis,2000),sourceType,sourceUrl,sourceId,Math.max(0,Number(body.duration_seconds)||0),rights,status).run();
       await audit(env,admin,'episode.create','episode',id);
       return json({ok:true,id,status,rights_status:rights},201);
     }
