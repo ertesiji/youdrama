@@ -152,8 +152,14 @@
     if (window.__ydAutoWatchHandled) return;
     const id = new URLSearchParams(window.location.search).get('watch');
     if (!id) return;
-    const drama = state.dramas.find(function(item){ return item.id === id || item.source_video_id === id; });
-    if (!drama) return;
+    let drama = state.dramas.find(function(item){ return item.id === id || item.source_video_id === id; });
+    if (!drama) {
+      const params = new URLSearchParams(window.location.search);
+      const type = params.get('type') === 'external' ? 'external' : 'youtube';
+      const source = params.get('source') || (type === 'youtube' ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) : '');
+      drama = {id:id,title:params.get('title')||'Drama pilihan YouDrama',category:'Drama Pilihan',episodes:'YouDrama',views:'Dibagikan',thumbnail:params.get('thumb')||(type==='youtube'?'https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg':''),desc:'Lanjutkan drama yang dibagikan melalui YouDrama.',source_type:type,source_url:source,source_video_id:type==='youtube'?id:''};
+      state.dramas.unshift(drama);
+    }
     window.__ydAutoWatchHandled = true;
     window.openVideoModal(drama.id);
   }
