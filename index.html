@@ -656,10 +656,7 @@
                     <span class="text-[10px] font-semibold text-white drop-shadow">Bagikan</span>
                 </button>
 
-                <button id="modal-sound-btn" onclick="enablePlayerSound()" class="flex flex-col items-center gap-1 group">
-                    <div class="w-11 h-11 rounded-full bg-black/65 text-white border border-white/20 flex items-center justify-center group-active:scale-90 transition"><i class="fa-solid fa-volume-high text-lg"></i></div>
-                    <span class="text-[10px] font-semibold text-white drop-shadow">Suara</span>
-                </button>
+
             </div>
         </div>
     </div>
@@ -1659,15 +1656,6 @@
             localStorage.setItem('youdrama_liked', JSON.stringify(state.likedIds));
             renderAllViews();
             updateModalLikeButton();
-        }
-
-        function enablePlayerSound() {
-            const iframe = document.getElementById('modal-iframe');
-            if (!iframe || !iframe.contentWindow) return;
-            iframe.contentWindow.postMessage(JSON.stringify({event:'command',func:'unMute',args:[]}), 'https://www.youtube.com');
-            iframe.contentWindow.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[100]}), 'https://www.youtube.com');
-            const button = document.getElementById('modal-sound-btn');
-            if (button) button.innerHTML = '<div class="w-11 h-11 rounded-full bg-brand-pink/25 border border-brand-pink flex items-center justify-center text-brand-pink"><i class="fa-solid fa-volume-high text-lg"></i></div><span class="text-[10px] font-semibold text-white">Suara aktif</span>';
         }
 
         function toggleSaveFromModal() {
