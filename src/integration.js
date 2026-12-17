@@ -57,7 +57,9 @@
     const host = document.getElementById('yd-home-sections');
     if (!source || !host) return;
     installHomeSectionStyles();
-    const cards = Array.from(source.children).filter(function(node){ return node.tagName === 'ARTICLE'; });
+    const sourceItems = Array.from(source.children).filter(function(node){ return node.nodeType === 1; });
+    const cards = sourceItems.filter(function(node){ return node.tagName === 'ARTICLE'; });
+    const adSlots = sourceItems.filter(function(node){ return node.tagName !== 'ARTICLE'; });
     const makeSection = function(title, subtitle, layout, items) {
       if (!items.length) return null;
       const section = document.createElement('section');
@@ -84,7 +86,7 @@
     }
     [
       makeSection('Sorotan Pilihan', 'Geser untuk melihat rekomendasi dari hasil pencarian saat ini.', 'yd-rail', cards.slice(0, 8)),
-      makeSection('Jelajahi Semua Drama', 'Koleksi lengkap dalam tampilan poster yang mudah dipindai.', 'yd-grid', cards),
+      makeSection('Jelajahi Semua Drama', 'Koleksi lengkap dalam tampilan poster yang mudah dipindai.', 'yd-grid', cards.concat(adSlots)),
       makeSection('Daftar Drama', 'Tampilan ringkas untuk menemukan judul dengan cepat.', 'yd-list', cards.slice(0, 12))
     ].filter(Boolean).forEach(function(section){ host.appendChild(section); });
   }
