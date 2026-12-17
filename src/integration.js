@@ -58,6 +58,7 @@
 
   window.openVideoModal = function(dramaId) {
     const drama = state.dramas.find(function(item){ return item.id === dramaId; });
+    if (drama && drama.source_type === 'metadata') { showToast('Ini hasil metadata TMDB, bukan tautan video. Cari sumber streaming resmi atau tambahkan URL berizin melalui admin.', 'warning'); return; }
     originalOpenVideo(dramaId);
     if (drama) loadPublicEpisodes(drama);
     if (drama && drama.source_type && drama.source_type !== 'youtube') {
