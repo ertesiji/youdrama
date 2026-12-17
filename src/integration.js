@@ -60,6 +60,7 @@
   window.openVideoModal = function(dramaId) {
     const drama = state.dramas.find(function(item){ return item.id === dramaId; });
     originalOpenVideo(dramaId);
+    if (drama) loadPublicEpisodes(drama);
     if (drama && drama.source_type && drama.source_type !== 'youtube') {
       const iframe = document.getElementById('modal-iframe');
       if (iframe) iframe.src = drama.source_url;
@@ -67,6 +68,37 @@
       if (link) link.href = drama.source_url;
     }
   };
+  async function loadPublicEpisodes(drama) {
+    const desc = document.getElementById('modal-desc');
+    if (!desc || !drama || !drama.recordId) return;
+    let holder = document.getElementById('yd-public-episodes');
+    if (!holder) {
+      holder = document.createElement('div');
+      holder.id = 'yd-public-episodes';
+      holder.className = 'mt-3 space-y-2';
+      desc.insertAdjacentElement('afterend', holder);
+    }
+    holder.innerHTML = '<p class="text-xs text-gray-400">Memuat daftar episode...</p>';
+    try {
+      const result = await api('/api/dramas/' + encodeURIComponent(drama.recordId) + '/episodes');
+      const items = result.items || [];
+      holder.innerHTML = items.length
+        ? '<p class="text-xs font-bold text-white">Daftar Episode</p>' + items.map(function(ep){
+            return '<button data-play-episode="' + clean(ep.id) + '" class="w-full text-left rounded-lg bg-white/5 hover:bg-brand-pink/20 px-3 py-2 text-xs text-gray-200">Episode ' + ep.episode_number + ' — ' + clean(ep.title) + '</button>';
+          }).join('')
+        : '';
+      holder.querySelectorAll('[data-play-episode]').forEach(function(btn){
+        btn.onclick = function(){
+          const ep = items.find(function(item){ return item.id === btn.dataset.playEpisode; });
+          if (!ep) return;
+          const iframe = document.getElementById('modal-iframe');
+          if (iframe) iframe.src = ep.source_type === 'youtube' && ep.source_video_id
+            ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ep.source_video_id) + '?autoplay=1&playsinline=1&rel=0'
+            : ep.source_url;
+        };
+      });
+    } catch (error) { holder.innerHTML = ''; console.warn('Episode list:', error); }
+  }
   window.renderCuplikanFeed = function() {
     originalRenderFeed();
     document.querySelectorAll('.snap-item').forEach(function(slide,index) {
