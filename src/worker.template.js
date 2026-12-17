@@ -31,7 +31,7 @@ async function audit(env, admin, action, entity, id) {
 async function api(request, env, url) {
   const path=url.pathname, method=request.method;
   if(!sameOrigin(request)) return json({error:'Origin tidak diizinkan.'},403);
-  if(path==='/api/health' && method==='GET') return json({ok:true,service:'YouDrama API',database:!!env.DB,media:!!env.MEDIA,time:new Date().toISOString()});
+  if(path==='/api/health' && method==='GET') return json({ok:true,service:'YouDrama API',database:!!env.DB,storage:'D1 + external media URLs',time:new Date().toISOString()});
   if(path==='/api/admin/status' && method==='GET') {
     const row=await env.DB.prepare('SELECT COUNT(*) AS total FROM admin_users').first();
     return json({needsSetup:Number(row.total||0)===0,setupAvailable:!!env.ADMIN_SETUP_TOKEN});
@@ -177,14 +177,6 @@ async function api(request, env, url) {
       await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES('adConfig',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(config)).run();
       await audit(env,admin,'settings.ads.update','settings','adConfig'); return json({ok:true,adConfig:config});
     }
-    if(path==='/api/admin/upload' && method==='POST') {
-      if(!env.MEDIA) return json({error:'R2 belum diaktifkan atau binding MEDIA belum dipasang.'},503);
-      const form=await request.formData(), file=form.get('file');
-      if(!(file instanceof File)||file.size>5242880||!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type)) return json({error:'File harus JPG, PNG, WebP, atau AVIF maksimal 5 MB.'},400);
-      const ext=file.type.split('/')[1].replace('jpeg','jpg'), key='posters/'+crypto.randomUUID()+'.'+ext;
-      await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:file.type,cacheControl:'public, max-age=31536000, immutable'}});
-      return json({ok:true,key:key,url:'/media/'+key},201);
-    }
     return json({error:'Endpoint admin tidak ditemukan.'},404);
   }
   return null;
@@ -195,13 +187,6 @@ export default {
     const url=new URL(request.url);
     try {
       if(url.pathname.startsWith('/api/')) return (await api(request,env,url))||json({error:'Endpoint tidak ditemukan.'},404);
-      if(url.pathname.startsWith('/media/')) {
-        if(!env.MEDIA) return text('R2 belum diaktifkan.','text/plain; charset=utf-8',503);
-        const key=decodeURIComponent(url.pathname.slice(7)); if(!key||key.includes('..')) return text('Not found','text/plain; charset=utf-8',404);
-        const object=await env.MEDIA.get(key); if(!object) return text('Not found','text/plain; charset=utf-8',404);
-        const headers=new Headers(); object.writeHttpMetadata(headers); headers.set('etag',object.httpEtag); headers.set('Cache-Control','public, max-age=31536000, immutable');
-        return new Response(object.body,{headers:headers});
-      }
       if(url.pathname==='/manifest.webmanifest') return text(MANIFEST,'application/manifest+json; charset=utf-8');
       if(url.pathname==='/sw.js') return text(SERVICE_WORKER,'application/javascript; charset=utf-8',200,{'Service-Worker-Allowed':'/','Cache-Control':'no-cache'});
       if(url.pathname==='/icon.svg') return text(ICON,'image/svg+xml; charset=utf-8',200,{'Cache-Control':'public, max-age=86400'});
