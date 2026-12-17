@@ -14,6 +14,8 @@
   };
   const originalOpenAdmin = window.openAdminDashboard;
   const originalCloseAdmin = window.closeAdminDashboard;
+  const originalOpenVideo = window.openVideoModal;
+  const originalRenderFeed = window.renderCuplikanFeed;
   const categories = ['CEO & Romantis', 'Kerajaan & Wuxia', 'Balas Dendam', 'Sub Indo Full', 'Fantasi'];
   try { localStorage.removeItem('yt_cdrama_api_key'); localStorage.removeItem('yt_cdrama_ads'); } catch (_) {}
   if (typeof state !== 'undefined') { state.apiKey = ''; if (state.adConfig) state.adConfig.customCode = ''; }
@@ -53,6 +55,27 @@
       showToast('Hasil pencarian YouTube berhasil dimuat.', 'success');
     } catch (error) { showToast(error.message, 'warning'); await loadCatalog(); }
     finally { if (loading) loading.classList.add('hidden'); }
+  };
+
+  window.openVideoModal = function(dramaId) {
+    const drama = state.dramas.find(function(item){ return item.id === dramaId; });
+    originalOpenVideo(dramaId);
+    if (drama && drama.source_type && drama.source_type !== 'youtube') {
+      const iframe = document.getElementById('modal-iframe');
+      if (iframe) iframe.src = drama.source_url;
+      const link = document.getElementById('modal-yt-link');
+      if (link) link.href = drama.source_url;
+    }
+  };
+  window.renderCuplikanFeed = function() {
+    originalRenderFeed();
+    document.querySelectorAll('.snap-item').forEach(function(slide,index) {
+      const drama = state.dramas[index], iframe = slide.querySelector('.cuplikan-iframe');
+      if (drama && iframe && drama.source_type && drama.source_type !== 'youtube') {
+        iframe.setAttribute('data-src', drama.source_url);
+        if (index < 2) iframe.src = drama.source_url;
+      }
+    });
   };
 
   function addAdminSourceFields() {
@@ -149,29 +172,53 @@
     } catch (error) { showToast(error.message, 'error'); }
   };
 
+  async function openEpisodeManager(dramaId) {
+    try {
+      const result = await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes');
+      const modal = document.createElement('div');
+      modal.className = 'fixed inset-0 z-[115] bg-black/85 flex items-center justify-center p-3';
+      modal.innerHTML = '<div class="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-brand-card border border-brand-pink/40 rounded-2xl p-5 space-y-4"><div class="flex justify-between items-center"><h3 class="font-bold text-white">Kelola Episode</h3><button id="yd-episode-close" class="text-gray-300">✕</button></div><div id="yd-episode-list" class="space-y-2"></div><form id="yd-episode-form" class="space-y-2 border-t border-white/10 pt-4"><input id="yd-episode-number" type="number" min="1" required placeholder="Nomor episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-title" required placeholder="Judul episode" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><input id="yd-episode-url" type="url" required placeholder="URL video/embed HTTPS" class="w-full bg-brand-black border border-white/15 rounded-lg p-2 text-sm text-white"><label class="flex gap-2 text-xs text-gray-300"><input id="yd-episode-rights" type="checkbox"> Saya memiliki hak/izin tayang</label><button class="w-full bg-brand-pink rounded-lg p-2 text-white text-sm font-bold">Tambah Episode</button></form></div>';
+      document.body.appendChild(modal);
+      document.getElementById('yd-episode-close').onclick = function(){ modal.remove(); };
+      const list = document.getElementById('yd-episode-list');
+      list.innerHTML = (result.items || []).map(function(ep){
+        return '<div class="flex justify-between gap-2 bg-brand-black rounded-lg p-2 text-xs"><span class="text-white">Ep ' + ep.episode_number + ' — ' + clean(ep.title) + ' <small class="text-gray-500">(' + clean(ep.status) + ')</small></span><button data-ep-delete="' + clean(ep.id) + '" class="text-red-300">Hapus</button></div>';
+      }).join('') || '<p class="text-xs text-gray-400">Belum ada episode.</p>';
+      list.querySelectorAll('[data-ep-delete]').forEach(function(btn){
+        btn.onclick = async function(){
+          if(!confirm('Hapus episode ini?')) return;
+          await api('/api/admin/episodes/' + encodeURIComponent(btn.dataset.epDelete),{method:'DELETE'});
+          modal.remove(); openEpisodeManager(dramaId);
+        };
+      });
+      document.getElementById('yd-episode-form').onsubmit = async function(event){
+        event.preventDefault();
+        const number=Number(document.getElementById('yd-episode-number').value), title=document.getElementById('yd-episode-title').value.trim(), sourceUrl=document.getElementById('yd-episode-url').value.trim(), rights=document.getElementById('yd-episode-rights').checked;
+        try {
+          await api('/api/admin/dramas/' + encodeURIComponent(dramaId) + '/episodes',{method:'POST',body:JSON.stringify({episode_number:number,title:title,source_url:sourceUrl,source_type:'licensed_embed',rights_status:rights?'verified':'pending',status:rights?'published':'draft'})});
+          modal.remove(); openEpisodeManager(dramaId); showToast('Episode berhasil ditambahkan.', 'success');
+        } catch(error){ showToast(error.message,'error'); }
+      };
+    } catch(error){ showToast(error.message,'error'); }
+  }
+
   window.renderAdminDramaTable = function() {
-    const tbody = document.getElementById('admin-drama-table');
-    if (!tbody) return;
-    const items = state.adminDramas || [];
-    tbody.innerHTML = items.map(function(d) {
-      return '<tr class="hover:bg-white/5"><td class="px-4 py-3"><div class="font-semibold text-white">' + clean(d.title) + '</div><div class="text-[10px] text-gray-500">' + clean(d.source_type) + ' • ' + clean(d.rights_status) + '</div></td>' +
-      '<td class="px-4 py-3"><span class="text-[10px] text-brand-pinkLight">' + clean(d.category) + '</span></td><td class="px-4 py-3 hidden sm:table-cell text-[10px] text-gray-400">' + clean(d.status) + '</td>' +
-      '<td class="px-4 py-3 text-right space-x-1">' + (d.rights_status !== 'verified' ? '<button data-publish="' + clean(d.id) + '" class="px-2 py-1 rounded bg-emerald-600/20 text-emerald-300 text-[10px]">Verifikasi & Terbitkan</button>' : '') +
-      '<button data-delete="' + clean(d.id) + '" class="px-2 py-1 rounded bg-red-500/15 text-red-300 text-[10px]">Hapus</button></td></tr>';
-    }).join('') || '<tr><td colspan="4" class="p-5 text-center text-gray-400">Belum ada data drama.</td></tr>';
-    tbody.querySelectorAll('[data-delete]').forEach(function(button) {
-      button.onclick = async function() {
-        if (!confirm('Hapus drama ini beserta episode?')) return;
-        try { await api('/api/admin/dramas/' + encodeURIComponent(button.dataset.delete), { method: 'DELETE' }); await loadAdminCatalog(); await loadCatalog(); }
-        catch (error) { showToast(error.message, 'error'); }
-      };
+    const tbody=document.getElementById('admin-drama-table');
+    if(!tbody) return;
+    const items=state.adminDramas||[];
+    tbody.innerHTML=items.map(function(d){
+      return '<tr class="hover:bg-white/5"><td class="px-4 py-3"><div class="font-semibold text-white">'+clean(d.title)+'</div><div class="text-[10px] text-gray-500">'+clean(d.source_type)+' • '+clean(d.rights_status)+'</div></td>'+
+      '<td class="px-4 py-3"><span class="text-[10px] text-brand-pinkLight">'+clean(d.category)+'</span></td><td class="px-4 py-3 hidden sm:table-cell text-[10px] text-gray-400">'+clean(d.status)+'</td>'+
+      '<td class="px-4 py-3 text-right space-x-1"><button data-episodes="'+clean(d.id)+'" class="px-2 py-1 rounded bg-brand-pink/20 text-brand-pinkLight text-[10px]">Episode</button>'+
+      (d.rights_status!=='verified'?'<button data-publish="'+clean(d.id)+'" class="px-2 py-1 rounded bg-emerald-600/20 text-emerald-300 text-[10px]">Verifikasi & Terbitkan</button>':'')+
+      '<button data-delete="'+clean(d.id)+'" class="px-2 py-1 rounded bg-red-500/15 text-red-300 text-[10px]">Hapus</button></td></tr>';
+    }).join('')||'<tr><td colspan="4" class="p-5 text-center text-gray-400">Belum ada data drama.</td></tr>';
+    tbody.querySelectorAll('[data-episodes]').forEach(function(btn){btn.onclick=function(){openEpisodeManager(btn.dataset.episodes);};});
+    tbody.querySelectorAll('[data-delete]').forEach(function(btn){
+      btn.onclick=async function(){if(!confirm('Hapus drama ini beserta episode?'))return;try{await api('/api/admin/dramas/'+encodeURIComponent(btn.dataset.delete),{method:'DELETE'});await loadAdminCatalog();await loadCatalog();}catch(error){showToast(error.message,'error');}};
     });
-    tbody.querySelectorAll('[data-publish]').forEach(function(button) {
-      button.onclick = async function() {
-        if (!confirm('Konfirmasi bahwa kamu memiliki hak/izin tayang untuk video ini?')) return;
-        try { await api('/api/admin/dramas/' + encodeURIComponent(button.dataset.publish), { method: 'PATCH', body: JSON.stringify({ rights_status: 'verified', status: 'published' }) }); await loadAdminCatalog(); await loadCatalog(); }
-        catch (error) { showToast(error.message, 'error'); }
-      };
+    tbody.querySelectorAll('[data-publish]').forEach(function(btn){
+      btn.onclick=async function(){if(!confirm('Konfirmasi bahwa kamu memiliki hak/izin tayang untuk video ini?'))return;try{await api('/api/admin/dramas/'+encodeURIComponent(btn.dataset.publish),{method:'PATCH',body:JSON.stringify({rights_status:'verified',status:'published'})});await loadAdminCatalog();await loadCatalog();}catch(error){showToast(error.message,'error');}};
     });
   };
 
