@@ -36,10 +36,10 @@ jobs:
           import { readFileSync } from 'node:fs';
           import { strict as assert } from 'node:assert';
           const config = readFileSync('wrangler.toml', 'utf8');
-          assert.match(config, /^name\\s*=\\s*["']youdrama["']\\s*$/m, 'Worker name must remain youdrama');
-          assert.match(config, /^main\\s*=\\s*["']dist\\/worker\\.js["']\\s*$/m, 'Worker entry point changed unexpectedly');
-          assert.match(config, /^binding\\s*=\\s*["']DB["']\\s*$/m, 'D1 binding DB is required');
-          assert.match(config, /^database_name\\s*=\\s*["']youdrama_db["']\\s*$/m, 'Production D1 database name changed');
-          assert.match(config, /^database_id\\s*=\\s*["']681b0388-32fd-45ce-9133-4e54709bd577["']\\s*$/m, 'Production D1 database ID changed');
+          assert.match(config, /^name\s*=\s*["']youdrama["']\s*$/m, 'Worker name must remain youdrama');
+          assert.match(config, /^main\s*=\s*["']dist\/worker\.js["']\s*$/m, 'Worker entry point changed unexpectedly');
+          assert.match(config, /^binding\s*=\s*["']DB["']\s*$/m, 'D1 binding DB is required');
+          assert.match(config, /^database_name\s*=\s*["']youdrama_db["']\s*$/m, 'Production D1 database name changed');
+          assert.match(config, /^database_id\s*=\s*["']681b0388-32fd-45ce-9133-4e54709bd577["']\s*$/m, 'Production D1 database ID changed');
           console.log('Worker and production D1 configuration checks passed.');
           NODE
