@@ -11,9 +11,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check Cloudflare deployment secret
+        id: cloudflare-token
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CF_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "CLOUDFLARE_API_TOKEN is not configured; build validation only."
+          fi
       - run: npm install
       - run: npm run build
-      - run: npx wrangler deploy
+      - name: Deploy Worker
+        if: steps.cloudflare-token.outputs.available == 'true'
+        run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 6ac51ba3dc2221c91f11e54e6a4c9dd3
